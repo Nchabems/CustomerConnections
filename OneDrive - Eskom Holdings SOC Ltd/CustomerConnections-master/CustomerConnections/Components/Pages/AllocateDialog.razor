@@ -1,0 +1,272 @@
+﻿@using System.ComponentModel.DataAnnotations
+@implements IDialogContentComponent<AllocateDialog.RegisterContent>
+@inject ISqlDataAccess sql
+@inject IDbContextFactory<DataContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IDialogService DialogService
+@inject EmailService emailService
+
+<!-- Header -->
+<FluentDialogHeader ShowDismiss="true">
+    <FluentStack VerticalAlignment="VerticalAlignment.Center">
+        <FluentIcon Value="@(new Icons.Regular.Size24.WindowApps())" />
+        <FluentLabel Typo="Typography.Subject">
+            @Dialog.Instance.Parameters.Title
+        </FluentLabel>
+    </FluentStack>
+</FluentDialogHeader>
+
+<!-- Body -->
+<FluentDialogBody>
+    <EditForm EditContext="@_editContext" FormName="allocate_form">
+        <DataAnnotationsValidator />
+        <FluentStack Id="pnlAllocate" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentLabel Style="margin-bottom: 16px;">
+                <h4>Choose Transmission Planner</h4>
+            </FluentLabel>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                <div>
+                    <FluentTextField Name="quotation_id"
+                                     @bind-Value="@Content.QuotationID"
+                                     Label="Quotation ID"
+                                     Disabled="true"
+                                     Style="width:250px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="project_name"
+                                     @bind-Value="@Content.ProjectName"
+                                     Label="Project Name"
+                                     Disabled="true"
+                                     Style="width:250px;" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentTextField Name="tx_sub"
+                                     @bind-Value="@Content.TxSubstation"
+                                     Label="Substation"
+                                     Disabled="true"
+                                     Style="width:250px;" />
+                </div>
+                <FluentSpacer/>
+                <div>
+                    <FluentCombobox Height="200px" Label="Transmission Planner" Position="SelectPosition.Above" Required Items="@PlannerNames" Value="@Content.TxPlanner" SelectedOption="@Content.TxPlanner" ValueChanged="@OnTxPlannerValueChanged" Style="width:100%;">
+                        <FluentOption Value="">Choose a Planner ...</FluentOption>
+                    </FluentCombobox>
+                    <div>
+                        @if (string.IsNullOrWhiteSpace(errors) == false)
+                        {
+                            <FluentMessageBar Title="Error:" Intent="@MessageIntent.Error">
+                                @errors
+                            </FluentMessageBar>
+                        }
+                    </div>
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <div style="color: var(--error);">
+                        <FluentValidationSummary />
+                    </div>
+                </div>
+            </FluentStack>        
+        </FluentStack>
+    </EditForm>
+</FluentDialogBody>
+
+<!-- Footer -->
+<FluentDialogFooter>
+    <FluentButton Appearance="Appearance.Accent"
+                  Disabled="@(disableSaveButton)"
+                  OnClick="@SaveAsync">
+        Save
+    </FluentButton>
+    <FluentButton Appearance="Appearance.Neutral"
+                  OnClick="@CancelAsync">
+        Cancel
+    </FluentButton>
+</FluentDialogFooter>
+
+@code
+{
+    private EditContext _editContext = default!;
+    private IQueryable<string>? Planners;
+    private List<string>? planners;
+    private List<DateTime>? holidays;
+    private List<string> PlannerNames { get; set; } = new List<string>();
+    private Boolean disableSaveButton = false;
+    private string errors = "";
+
+    HorizontalAlignment Horizontal;
+    VerticalAlignment Vertical;
+
+    [CascadingParameter]
+    public FluentDialog Dialog { get; set; } = default!;
+
+    [Parameter]
+    public AllocateDialog.RegisterContent Content { get; set; } = default!;
+
+    private async Task LoadPlanners()
+    {
+        PlannerNames = await sql.GetPlanners(
+                "dbo.spGetPlanners",
+                "DefaultConnection",
+                null);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _editContext = new EditContext(Content);
+        await LoadPlanners();
+        if(string.IsNullOrEmpty(Content.TxPlanner) == true)
+        {
+            disableSaveButton = true;
+        }else{ disableSaveButton = false; }
+    }
+
+    // Event handler for TxPlannerValueChanged event
+    private void OnTxPlannerValueChanged(string newValue)
+    {
+        // Update Content.TxPlanner property with the newly selected value
+        Content.TxPlanner = newValue;
+        if (!string.IsNullOrEmpty(Content.TxPlanner))
+        {
+            disableSaveButton = false;
+        }
+        else
+            disableSaveButton = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        @if (!string.IsNullOrEmpty(Content.TxPlanner))
+        {
+            errors = "";
+            disableSaveButton = false;
+
+            string from, to, cc, subject;
+
+            var parameters = new
+            {
+                PlannerName = Content.TxPlanner
+            };
+
+            to = await sql.getStringValueFromStringInput("dbo.spGetPlannerUsername", "DefaultConnection", parameters);
+
+            holidays = await sql.GetHolidays("dbo.spGetHolidays", "DefaultConnection", null);
+            int GivenDays = 0;
+            int daysLeft = 0;
+            DateOnly startDate, endDate;
+
+            startDate = DateOnly.FromDateTime(DateTime.Now);
+
+            GivenDays = 5;
+
+            endDate = startDate.AddDays(GivenDays);
+
+            daysLeft = General_Static_Routines.DaysLeft(startDate, endDate, true, holidays);
+            while (daysLeft <= GivenDays)
+            {
+                endDate = endDate.AddDays(1);
+                daysLeft = General_Static_Routines.DaysLeft(startDate, endDate, true, holidays);
+            }
+
+            try
+            {
+                var allocateParameters = new
+                {
+                    TxPlanner = Content.TxPlanner,
+                    AllocationDate = startDate.ToDateTime(),
+                    ExpectedRegDate = endDate.ToDateTime(),
+                    AllocatedBy = General_Static_Routines.GetUsername(AuthenticationStateProvider),
+                    QuotationID = Content.QuotationID
+                };
+
+                await sql.SaveData("dbo.spAllocateToPlanner", "DefaultConnection", allocateParameters);
+
+                string QuoteType = Content.TypeOfQuote;
+
+                if (QuoteType == "ICE")
+                    QuoteType = "Indicative Cost Estimate";
+                if (QuoteType == "Budget")
+                    QuoteType = "Budget Quotation";
+                
+                #region send email to Planner and Submitter
+                try
+                {
+                    // send email notification to Planner
+                    from = "gpnoreply@eskom.co.za";
+                    to = to + "@ntcsa.co.za";
+                    //to = "simamamf@eskom.co.za";
+                    cc = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za";
+                    subject = "TEST EMAIL: Application for " + QuoteType + " allocated to you: " + Content.ProjectName + " - " + Content.QuotationID;
+                    //General_Static_Routines.SendEmail(from, to, cc, subject, "<span style='font-family:Calibri;'>Dear " + cmbPlanner.SelectedValue + ", <br /><br />You have a new request to attend to.  You are required to Register the request by <b>" + endDate.ToShortDateString() + "</b>.<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnectionsQA/Planner'>click here</a> to go to your workspace.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>");
+                    emailService.SendEmail(to, cc, subject, "<span style='font-family:Calibri;'>Dear " + Content.TxPlanner + ", <br /><br />You have a new request to attend to.  You are required to Register the request by <b>" + endDate.ToShortDateString() + "</b>.<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za:8090/Planners'>click here</a> to go to your workspace.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>");
+
+                    var submitterParameters = new
+                    {
+                        quotationID = Content.QuotationID
+                    };
+
+                    // send email notification to Submitter
+                    to = await sql.getStringValueFromStringInput("dbo.spgetSubmitterUsernameFromQuotation", "DefaultConnection", submitterParameters) + "@eskom.co.za";
+                    //to = "simamamf@eskom.co.za";
+                    cc = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za";
+                    subject = "TEST EMAIL: Application for " + QuoteType + " has been Allocated: " + Content.ProjectName + " - " + Content.QuotationID;
+                    //string body = "<span style='font-family:Calibri;'><b>Application Allocated to Planner</b><br /><br />Your request has been allocated to " + cmbPlanner.SelectedValue + ".<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnectionsQA/frmCapture.aspx?Id=" + lblQuotationID.Text + "&type=" + lblType.Text.ToUpper() + "&new=O&InAs=S'>click here</a> to view it.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                    string body = "<span style='font-family:Calibri;'><b>Application Allocated to Planner</b><br /><br />Your request has been allocated to " + Content.TxPlanner + ".<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za:8090/quotation-form/" + Content.QuotationID + "?InAs=S&type=" + Content.TypeOfQuote.ToUpper() + "'>click here</a> to view it.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                    emailService.SendEmail(to, cc, subject, body);
+                }
+                catch (Exception ex)
+                {
+                }
+                #endregion
+            }
+            catch (Exception ee)
+            {
+                var errdialog = await DialogService.ShowErrorAsync("Error: " + ee.Message);
+                return;
+            }
+
+            var successdialog = await DialogService.ShowSuccessAsync("Project Allocated Successfully");
+
+            await Dialog.CloseAsync(Content);
+        }
+        else
+        {
+            errors = "Please choose a Planner before Saving";
+            disableSaveButton = true;
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        await Dialog.CancelAsync();
+    }
+
+    public record RegisterContent
+    {
+        public int Id { get; set; } = 0;
+
+        [MinLength(3)]
+        [MaxLength(255)]
+        public string ProjectName { get; set; } = string.Empty;
+
+        [MinLength(3)]
+        [MaxLength(255)]
+        public string TxPlanner { get; set; } = string.Empty;
+
+        [MinLength(3)]
+        [MaxLength(20)]
+        public string QuotationID { get; set; } = string.Empty;
+
+        [MinLength(3)]
+        [MaxLength(20)]
+        public string TxSubstation { get; set; } = string.Empty;
+
+        [MinLength(3)]
+        [MaxLength(20)]
+        public string TypeOfQuote { get; set; } = string.Empty;
+    }
+}

@@ -1,0 +1,603 @@
+﻿@page "/Planners"
+
+@inject IDbContextFactory<DataContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IDialogService DialogService
+@inject ISqlDataAccess sql
+@inject NavigationManager Navigation
+
+@rendermode InteractiveServer
+<FluentStack>
+<h3>Planner Workspace - @Username</h3>
+<FluentSpacer />
+@* <FluentAnchor Href="/quotation-form" Appearance="Appearance.Accent" IconStart="@(new Icons.Regular.Size24.Add().WithColor(Color.Lightweight))">New ICE</FluentAnchor>
+    <FluentButton Appearance="Appearance.Outline" IconStart="@(new Icons.Regular.Size24.Add().WithColor(Color.Success))">New BQ</FluentButton> *@
+</FluentStack>
+<!-- #region Grid for Allocated Applications -->
+@if (AllocatedNotRegistereds == null || !AllocatedNotRegistereds.Any())
+{
+    <div><p>No Allocated projects to display</p></div>
+}
+else
+{
+    <FluentGrid Justify="JustifyContent.Center" Style="margin-top:20px;margin-bottom:20px;">
+        <FluentGridItem Style="border:1px solid #ddd; border-radius:5px" xs="12">
+            <FluentStack>
+                <FluentLabel Typo="Typography.PaneHeader">
+                    Allocated Quotation Requests
+                </FluentLabel>
+                <FluentSpacer />
+            </FluentStack>
+            <FluentDataGrid Items="@FilteredItems" ResizableColumns=true Pagination="@pagination">
+                <TemplateColumn Title="Register" Align="Align.Start" Style="text-align:center;width:100px;">
+                    <FluentButton Appearance="Appearance.Accent" IconStart="@(new Icons.Regular.Size20.ClipboardTextEdit())" @onclick="(e => RegisterAsync(context.QuotationID!, context.ProjectName!, context.TxSubstation!, context.TypeOfQuote!, context.Grid!, context.TxCustomerName!, context.CustomerDivision!, context.ChiefEngineer!, context.TransmissionPlanner!))"></FluentButton>
+                </TemplateColumn>
+                <TemplateColumn Title="Cancel" Style="text-align:center;width:100px;">
+                    <FluentButton Appearance="Appearance.Accent" IconStart="@(new Icons.Regular.Size20.DeleteArrowBack())" @onclick="(e => CancelAsync(context.QuotationID!, context.ProjectName!, context.TypeOfQuote!, context.TransmissionPlanner!, DateTime.MinValue))"></FluentButton>
+                </TemplateColumn>
+                <PropertyColumn Property="@(p => p.QuotationID)" Sortable="true" Style="width:160px;" Title="Quotation ID" InitialSortDirection="SortDirection.Descending" IsDefaultSortColumn="true" />
+                <PropertyColumn Property="@(p => p.ProjectName)" Sortable="true" Style="width:300px;" Tooltip="true" Title="Project Name">
+                    <ColumnOptions>
+                        <div class="search-box">
+                            <FluentSearch type="search" Autofocus=true @bind-Value=pnameFilter @oninput="HandleProjectFilter" @bind-Value:after="HandleClear" Placeholder="Project name..." />
+                        </div>
+                    </ColumnOptions>
+                </PropertyColumn>
+                <PropertyColumn Property="@(p => p.Days)" Sortable="true" Style="width:80px;" />
+                <PropertyColumn Property="@(p => p.PlannerComments)" Sortable="true" Style="width:300px;" Title="Planner Comments" />
+                <TemplateColumn Title="View" Align="Align.End" Style="text-align:center;width:90px;">
+                    <FluentAnchor Href="@CreateEncodedUrl(context.QuotationID!, "P", context.TypeOfQuote!)" IconStart="@(new Icons.Regular.Size20.ContentView())" Appearance="Appearance.Outline"></FluentAnchor>
+                </TemplateColumn>
+            </FluentDataGrid>
+            <FluentPaginator State="@pagination" />
+        </FluentGridItem>
+    </FluentGrid>
+}
+<!-- #endregion -->
+<FluentDivider Style="width: 100%;" Role="DividerRole.Presentation"></FluentDivider>
+<!-- #region Grid for Registered Applications -->
+@if (RegisteredNotIssueds == null || !RegisteredNotIssueds.Any())
+{
+    <div><p>No Registered projects to display</p></div>
+}
+else
+{
+    <FluentGrid Justify="JustifyContent.Center" Style="margin-top:20px;margin-bottom:20px;">
+        <FluentGridItem Style="border:1px solid #ddd; border-radius:5px" xs="12">
+            <FluentStack>
+                <FluentLabel Typo="Typography.PaneHeader">
+                    Registered Quotation Requests
+                </FluentLabel>
+                <FluentSpacer />
+            </FluentStack>
+            <FluentDataGrid Items="@RegisteredFilteredItems" ResizableColumns=true Pagination="@RegisteredPagination">
+                <TemplateColumn Title="Get PCR" Align="Align.Start" Style="text-align:center;width:100px;">
+                    <FluentButton Appearance="Appearance.Accent" IconStart="@(new Icons.Regular.Size20.ClipboardTextEdit())" @onclick="(e => PCRAsync(context.QuotationID!, context.ProjectName!, context.TypeOfQuote!, context.TransmissionPlanner!))"></FluentButton>
+                </TemplateColumn>
+                <TemplateColumn Title="Cancel" Style="text-align:center;width:100px;">
+                    <FluentButton Appearance="Appearance.Accent" IconStart="@(new Icons.Regular.Size20.DeleteArrowBack())" @onclick="(e => CancelAsync(context.QuotationID!, context.ProjectName!, context.TypeOfQuote!, context.TransmissionPlanner!, DateTime.MinValue))"></FluentButton>
+                </TemplateColumn>
+                <PropertyColumn Property="@(p => p.QuotationID)" Sortable="true" Style="width:160px;" Title="Quotation ID" InitialSortDirection="SortDirection.Descending" IsDefaultSortColumn="true" />
+                <PropertyColumn Property="@(p => p.ProjectName)" Sortable="true" Style="width:200px;" Tooltip="true" Title="Project Name">
+                    <ColumnOptions>
+                        <div class="search-box">
+                            <FluentSearch type="search" Autofocus=true @bind-Value=RegisteredPnameFilter @oninput="HandleRegisteredProjectFilter" @bind-Value:after="HandleRegisteredClear" Placeholder="Project name..." />
+                        </div>
+                    </ColumnOptions>
+                </PropertyColumn>
+                <PropertyColumn Property="@(p => p.TransmissionPlanner)" Sortable="true" Style="width:150px;" Title="Planner" />
+                <PropertyColumn Property="@(p => p.Days)" Sortable="true" Style="width:80px;" />
+                <PropertyColumn Property="@(p => p.PlannerComments)" Sortable="true" Style="width:200px;" Title="Planner Comments" />
+                <TemplateColumn Title="Issue" Style="text-align:center;width:80px;">
+                    <FluentButton Appearance="Appearance.Outline" IconStart="@(new Icons.Regular.Size20.ApprovalsApp())" @onclick="(e => IssueAsync(context.QuotationID!, context.ProjectName!, context.TypeOfQuote!, context.TransmissionPlanner!))"></FluentButton>
+                </TemplateColumn>
+                <TemplateColumn Title="View" Align="Align.End" Style="text-align:center;width:90px;">
+                    <FluentAnchor Href="@CreateEncodedUrl(context.QuotationID!, "P", context.TypeOfQuote!)" IconStart="@(new Icons.Regular.Size20.ContentView())" Appearance="Appearance.Outline"></FluentAnchor>
+                </TemplateColumn>
+            </FluentDataGrid>
+            <FluentPaginator State="@RegisteredPagination" />
+        </FluentGridItem>
+    </FluentGrid>
+}
+<!-- #endregion -->
+<FluentDivider Style="width: 100%;" Role="DividerRole.Presentation"></FluentDivider>
+<!-- #region Grid for Issued Applications -->
+@if (IssuedQuotations == null || !IssuedQuotations.Any())
+{
+    <div><p>No Issued projects to display</p></div>
+}
+else
+{
+    <FluentGrid Justify="JustifyContent.Center" Style="margin-top:20px;margin-bottom:20px;">
+        <FluentGridItem Style="border:1px solid #ddd; border-radius:5px" xs="12">
+            <FluentStack>
+                <FluentLabel Typo="Typography.PaneHeader">
+                    Issued Quotation Requests
+                </FluentLabel>
+                <FluentSpacer />
+            </FluentStack>
+            <FluentDataGrid Items="@IssuedFilteredItems" ResizableColumns=true Pagination="@IssuedPagination">
+                <PropertyColumn Property="@(p => p.QuotationID)" Sortable="true" Style="width:200px;" Title="Quotation ID" InitialSortDirection="SortDirection.Descending" IsDefaultSortColumn="true" />
+                <PropertyColumn Property="@(p => p.ProjectName)" Sortable="true" Style="width:300px;" Tooltip="true" Title="Project Name">
+                    <ColumnOptions>
+                        <div class="search-box">
+                            <FluentSearch type="search" Autofocus=true @bind-Value=IssuedPnameFilter @oninput="HandleIssuedProjectFilter" @bind-Value:after="HandleIssuedClear" Placeholder="Project name..." />
+                        </div>
+                    </ColumnOptions>
+                </PropertyColumn>
+                <PropertyColumn Property="@(p => p.TypeOfQuote)" Sortable="true" Style="width:100px;" Title="Type" />
+                <PropertyColumn Property="@(p => p.TransmissionPlanner)" Sortable="true" Style="width:200px;" Title="Planner" />
+                <PropertyColumn Property="@(p => p.IssuedDate)" Format="yyyy-MM-dd" Sortable="true" Style="width:100px;" Title="Issued Date" />
+                <PropertyColumn Property="@(p => p.DaystoIssue)" Sortable="true" Style="width:80px;" Title="Days" />
+                <TemplateColumn Title="Files" Style="text-align:center;width:80px;">
+                    <FluentButton Appearance="Appearance.Outline" IconStart="@(new Icons.Regular.Size20.DocumentBriefcase())" @onclick="(e => FilesAsync(context.QuotationID!, context.ProjectName!, context.TypeOfQuote!, context.TransmissionPlanner!))"></FluentButton>
+                </TemplateColumn>
+                <TemplateColumn Title="View" Align="Align.End" Style="text-align:center;width:80px;">
+                    <FluentAnchor Href="@CreateEncodedUrl(context.QuotationID!, "P", context.TypeOfQuote!)" IconStart="@(new Icons.Regular.Size20.ContentView())" Appearance="Appearance.Outline"></FluentAnchor>
+                </TemplateColumn>
+            </FluentDataGrid>
+            <FluentPaginator State="@IssuedPagination" />
+        </FluentGridItem>
+    </FluentGrid>
+}
+<!-- #endregion -->
+<FluentDivider Style="width: 100%;" Role="DividerRole.Presentation"></FluentDivider>
+<!-- #region Grid for Cancelled Applications -->
+@if (CancelledQuotations == null || !CancelledQuotations.Any())
+{
+    <div><p>No Cancelled projects to display</p></div>
+}
+else
+{
+    <FluentGrid Justify="JustifyContent.Center" Style="margin-top:20px;margin-bottom:20px;">
+        <FluentGridItem Style="border:1px solid #ddd; border-radius:5px" xs="12">
+            <FluentStack>
+                <FluentLabel Typo="Typography.PaneHeader">
+                    Cancelled Quotation Requests
+                </FluentLabel>
+                <FluentSpacer />
+            </FluentStack>
+            <FluentDataGrid Items="@CancelledFilteredItems" ResizableColumns=true Pagination="@CancelledPagination">
+                @* <TemplateColumn Title="Re-Instate" Align="Align.Start" Style="text-align:center;width:150px;">
+                    <FluentButton Appearance="Appearance.Accent" IconStart="@(new Icons.Regular.Size20.ClipboardTextEdit())" @onclick="(e => ReInstateAsync(context.QuotationID!, context.ProjectName!, context.TypeOfQuote!, context.TransmissionPlanner!, context.TxSubstation!))"></FluentButton>
+                </TemplateColumn> *@
+                <PropertyColumn Property="@(p => p.QuotationID)" Sortable="true" Style="width:200px;" Title="Quotation ID" InitialSortDirection="SortDirection.Descending" IsDefaultSortColumn="true" />
+                <PropertyColumn Property="@(p => p.ProjectName)" Sortable="true" Style="width:250px;" Tooltip="true" Title="Project Name">
+                    <ColumnOptions>
+                        <div class="search-box">
+                            <FluentSearch type="search" Autofocus=true @bind-Value=CancelledPnameFilter @oninput="HandleCancelledProjectFilter" @bind-Value:after="HandleCancelledClear" Placeholder="Project name..." />
+                        </div>
+                    </ColumnOptions>
+                </PropertyColumn>
+                <PropertyColumn Property="@(p => p.TypeOfQuote)" Sortable="true" Style="width:100px;" Title="Type" />
+                <PropertyColumn Property="@(p => p.TransmissionPlanner)" Sortable="true" Style="width:150px;" Title="Planner" />
+                <PropertyColumn Property="@(p => p.PlannerComments)" Sortable="true" Style="width:200px;" Title="Planner Comments" />
+                <TemplateColumn Title="View" Align="Align.End" Style="text-align:center;width:90px;">
+                    <FluentAnchor Href="@CreateEncodedUrl(context.QuotationID!, "P", context.TypeOfQuote!)" IconStart="@(new Icons.Regular.Size20.ContentView())" Appearance="Appearance.Outline"></FluentAnchor>
+                </TemplateColumn>
+            </FluentDataGrid>
+            <FluentPaginator State="@CancelledPagination" />
+        </FluentGridItem>
+    </FluentGrid>
+}
+<!-- #endregion -->
+
+@code {
+    private IQueryable<NewApplications>? NewApplications;
+    private IQueryable<AllocatedNotRegistered>? AllocatedNotRegistereds;
+    private IQueryable<RegisteredNotIssued>? RegisteredNotIssueds;
+    private IQueryable<IssuedQuotations>? IssuedQuotations;
+    private IQueryable<CancelledQuotations>? CancelledQuotations;
+    private DataContext? NewApplicationsContext { get; set; }
+    private DataContext? AllocatedContext { get; set; }
+    private DataContext? RegisteredContext { get; set; }
+    private DataContext? IssuedContext { get; set; }
+    private DataContext? CancelledContext { get; set; }
+    private string? Username;
+    private ClaimsPrincipal? User { get; set; }
+
+    PaginationState pagination = new PaginationState { ItemsPerPage = 5 };
+    PaginationState NewPagination = new PaginationState { ItemsPerPage = 5 };
+    PaginationState RegisteredPagination = new PaginationState { ItemsPerPage = 5 };
+    PaginationState IssuedPagination = new PaginationState { ItemsPerPage = 5 };
+    PaginationState CancelledPagination = new PaginationState { ItemsPerPage = 5 };
+    string pnameFilter = string.Empty;
+    string NewPnameFilter = string.Empty;
+    string RegisteredPnameFilter = string.Empty;
+    string IssuedPnameFilter = string.Empty;
+    string CancelledPnameFilter = string.Empty;
+
+    IQueryable<NewApplications>? NewFilteredItems => NewApplications?.Where(na => na.ProjectName.Contains(NewPnameFilter, StringComparison.CurrentCultureIgnoreCase));
+    IQueryable<AllocatedNotRegistered>? FilteredItems => AllocatedNotRegistereds?.Where(a => a.ProjectName.Contains(pnameFilter, StringComparison.CurrentCultureIgnoreCase));
+    IQueryable<RegisteredNotIssued>? RegisteredFilteredItems => RegisteredNotIssueds?.Where(r => r.ProjectName.Contains(RegisteredPnameFilter, StringComparison.CurrentCultureIgnoreCase));
+    IQueryable<IssuedQuotations>? IssuedFilteredItems => IssuedQuotations?.Where(i => i.ProjectName.Contains(IssuedPnameFilter, StringComparison.CurrentCultureIgnoreCase));
+    IQueryable<CancelledQuotations>? CancelledFilteredItems => CancelledQuotations?.Where(c => c.ProjectName.Contains(CancelledPnameFilter, StringComparison.CurrentCultureIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        // var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        // User = authState.User;
+
+        // // Get the username from the ClaimsPrincipal
+        // Username = User.Identity?.Name ?? "Unknown User";
+        // Username = Username.Substring(Username.LastIndexOf("\\")+1);
+        Username = General_Static_Routines.GetUsername(AuthenticationStateProvider);
+        //Username = "MakhuvT";
+
+        var parameters = new
+        {
+            username = Username
+        };
+
+        string pUsername = await sql.getStringValueFromStringInput("dbo.spGetPlannerByUsername", "DefaultConnection", parameters);
+        if (string.IsNullOrEmpty(pUsername) == true)
+        {
+            var dialog = await DialogService.ShowWarningAsync("You do not have access to the Planner Workspace. If you are a Grid Connections Planner and require access, kindly request access from the Business Support team by clicking on the contact link at the bottom.");
+            return;
+        }
+        else
+        {
+
+            //NewApplicationsContext = DbFactory.CreateDbContext();
+            AllocatedContext = DbFactory.CreateDbContext();
+            RegisteredContext = DbFactory.CreateDbContext();
+            IssuedContext = DbFactory.CreateDbContext();
+            CancelledContext = DbFactory.CreateDbContext();
+
+            // Call Tasks to Load all lists concurrently
+            //var newApplicationsTask = LoadNewApplicationsAsync(Username);
+            var allocatedNotRegisteredsTask = LoadAllocatedNotRegisteredsAsync(pUsername);
+            var registeredNotIssuedsTask = LoadRegisteredNotIssuedsAsync(pUsername);
+            var issuedsTask = LoadIssuedsAsync(pUsername);
+            var cancelledsTask = LoadCancelledsAsync(pUsername);
+
+
+            await Task.WhenAll(allocatedNotRegisteredsTask, registeredNotIssuedsTask, issuedsTask, cancelledsTask);
+        }
+    }
+
+    #region Load All Lists
+    private async Task LoadAllocatedNotRegisteredsAsync(string username)
+    {
+        try
+        {
+            var AllocatedResult = await AllocatedContext.allocatedNotRegistereds.Where(c => c.TransmissionPlanner == username).ToListAsync();
+            AllocatedNotRegistereds = AllocatedResult.AsQueryable();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading Allocated Quotations: {ex.Message}");
+            // Log or handle the exception as needed
+        }
+    }
+
+    private async Task LoadNewApplicationsAsync(string username)
+    {
+        try
+        {
+            var NewResult = await NewApplicationsContext.NewApplications.Where(c => c.TransmissionPlanner == username).ToListAsync();
+            NewApplications = NewResult.AsQueryable();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading New Quotations: {ex.Message}");
+            // Log or handle the exception as needed
+        }
+    }
+
+    private async Task LoadRegisteredNotIssuedsAsync(string username)
+    {
+        try
+        {
+            var RegisteredResult = await RegisteredContext.registeredNotIssueds.Where(c => c.TransmissionPlanner == username).ToListAsync();
+            RegisteredNotIssueds = RegisteredResult.AsQueryable();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading Registered Quotations: {ex.Message}");
+            // Log or handle the exception as needed
+        }
+    }
+
+    private async Task LoadIssuedsAsync(string username)
+    {
+        try
+        {
+            var IssuedResult = await IssuedContext.IssuedQuotations.Where(c => c.TransmissionPlanner == username).ToListAsync();
+            IssuedQuotations = IssuedResult.AsQueryable();
+        }
+        catch (Exception ex)
+        {
+            //Console.WriteLine($"Error loading Issued Quotations: {ex.Message}");
+            // Log or handle the exception as needed
+            ShowIssuedErrorAsync(ex.Message);
+        }
+    }
+
+    private async Task LoadCancelledsAsync(string username)
+    {
+        try
+        {
+            var CancelledResult = await CancelledContext.CancelledQuotations.Where(c => c.TransmissionPlanner == username).ToListAsync();
+            CancelledQuotations = CancelledResult.AsQueryable();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading Cancelled Quotations: {ex.Message}");
+            // Log or handle the exception as needed
+        }
+    }
+    #endregion
+
+    #region handle filter for Allocated DataGrid
+    private void HandleProjectFilter(ChangeEventArgs args)
+    {
+        if (args.Value is string value)
+        {
+            pnameFilter = value;
+        }
+    }
+
+    private void HandleClear()
+    {
+        if (string.IsNullOrWhiteSpace(pnameFilter))
+        {
+            pnameFilter = string.Empty;
+        }
+    }
+    #endregion
+
+    #region handle filter for NewApplications DataGrid
+    private void HandleNewProjectFilter(ChangeEventArgs args)
+    {
+        if (args.Value is string value)
+        {
+            NewPnameFilter = value;
+        }
+    }
+
+    private void HandleNewClear()
+    {
+        if (string.IsNullOrWhiteSpace(NewPnameFilter))
+        {
+            NewPnameFilter = string.Empty;
+        }
+    }
+    #endregion
+
+    #region handle filter for Registered DataGrid
+    private void HandleRegisteredProjectFilter(ChangeEventArgs args)
+    {
+        if (args.Value is string value)
+        {
+            RegisteredPnameFilter = value;
+        }
+    }
+
+    private void HandleRegisteredClear()
+    {
+        if (string.IsNullOrWhiteSpace(RegisteredPnameFilter))
+        {
+            RegisteredPnameFilter = string.Empty;
+        }
+    }
+    #endregion
+    #region handle filter for Issued DataGrid
+    private void HandleIssuedProjectFilter(ChangeEventArgs args)
+    {
+        if (args.Value is string value)
+        {
+            IssuedPnameFilter = value;
+        }
+    }
+
+    private void HandleIssuedClear()
+    {
+        if (string.IsNullOrWhiteSpace(IssuedPnameFilter))
+        {
+            IssuedPnameFilter = string.Empty;
+        }
+    }
+    #endregion
+    #region handle filter for Cancelled DataGrid
+    private void HandleCancelledProjectFilter(ChangeEventArgs args)
+    {
+        if (args.Value is string value)
+        {
+            CancelledPnameFilter = value;
+        }
+    }
+
+    private void HandleCancelledClear()
+    {
+        if (string.IsNullOrWhiteSpace(CancelledPnameFilter))
+        {
+            CancelledPnameFilter = string.Empty;
+        }
+    }
+    #endregion
+
+    private async Task ShowIssuedErrorAsync(string ErrorMessage)
+    {
+        var dialog = await DialogService.ShowErrorAsync($"Error Loading Issued Quotations: {ErrorMessage}");
+        var result = await dialog.Result;
+        //canceled = result.Cancelled;
+    }
+
+    RegisterDialog.RegisterContent? RegisterData { get; set; }
+
+    private async Task RegisterAsync(string QuotationID, string ProjectName, string subStation, string TypeOfQuote, string Grid, string TxCustomerName, string CustomerDivision, string ChiefEngineer, string TransmissionPlanner)
+    {
+        var parameters = new
+        {
+            Substation = subStation
+        };
+
+        //TxSubPlanner = await sql.getTxSubPlanner("dbo.spGetTxSubPlanner", "DefaultConnection", parameters);
+        RegisterData = new() { Id = 1, ProjectName = ProjectName, Grid = Grid, TxCustomerName = TxCustomerName, QuotationID = QuotationID, CustomerDivision = CustomerDivision, ChiefEngineer = ChiefEngineer, TxPlanner = TransmissionPlanner, TypeOfQuote = TypeOfQuote };
+        // Create a new instance of RegisterData
+        // to allow the user to cancel the update
+        var data = RegisterData with { Id = 0 } ?? new();
+
+        var dialog = await DialogService.ShowDialogAsync<RegisterDialog>(data, new DialogParameters()
+            {
+                Height = "700px",
+                Width = "700px",
+                Title = $"Register project - {RegisterData.ProjectName}",
+                PreventDismissOnOverlayClick = true,
+                PreventScroll = true,
+            });
+
+        var result = await dialog.Result;
+        if (!result.Cancelled && result.Data != null)
+        {
+            RegisterData = (RegisterDialog.RegisterContent)result.Data;
+        }
+        // await LoadRegisteredNotIssuedsAsync(Username);
+        // await LoadAllocatedNotRegisteredsAsync(Username);
+        Navigation.NavigateTo("/Planners", forceLoad: true);
+    }
+
+    CancelDialog.CancelContent? CancelData { get; set; }
+    ReInstateDialog.ReInstateContent? ReInstateData { get; set; }
+
+    private async Task CancelAsync(string QuotationID, string ProjectName, string TypeOfQuote, string TransmissionPlanner, DateTime RegistrationDate)
+    {
+        CancelData = new() { Id = 1, ProjectName = ProjectName, QuotationID = QuotationID, TxPlanner = TransmissionPlanner, TypeOfQuote = TypeOfQuote, RegisterDate = RegistrationDate, UserName = TransmissionPlanner };
+        // Create a new instance of CancelData
+        // to allow the user to cancel the update
+        var data = CancelData with { Id = 0 } ?? new();
+
+        var dialog = await DialogService.ShowDialogAsync<CancelDialog>(data, new DialogParameters()
+            {
+                Height = "600px",
+                Width = "600px",
+                Title = $"Cancel Project - {CancelData.ProjectName}",
+                PreventDismissOnOverlayClick = true,
+                PreventScroll = true,
+            });
+
+        var result = await dialog.Result;
+        if (!result.Cancelled && result.Data != null)
+        {
+            CancelData = (CancelDialog.CancelContent)result.Data;
+        }
+        // await LoadRegisteredNotIssuedsAsync(Username);
+        // await LoadAllocatedNotRegisteredsAsync(Username);
+        // await LoadCancelledsAsync(Username);
+        Navigation.NavigateTo("/Planners", forceLoad: true);
+    }
+
+    private async Task ReInstateAsync(string QuotationID, string ProjectName, string TypeOfQuote, string TransmissionPlanner, string SubStation)
+    {
+        ReInstateData = new() { Id = 1, ProjectName = ProjectName, QuotationID = QuotationID, TxPlanner = TransmissionPlanner, TypeOfQuote = TypeOfQuote, Substation = SubStation };
+        // Create a new instance of ReInstateData
+        // to allow the user to cancel the update
+        var data = ReInstateData with { Id = 0 } ?? new();
+
+        var dialog = await DialogService.ShowDialogAsync<ReInstateDialog>(data, new DialogParameters()
+            {
+                Height = "600px",
+                Width = "600px",
+                Title = $"ReInstate Project - {ReInstateData.ProjectName}",
+                PreventDismissOnOverlayClick = true,
+                PreventScroll = true,
+            });
+
+        var result = await dialog.Result;
+        if (!result.Cancelled && result.Data != null)
+        {
+            ReInstateData = (ReInstateDialog.ReInstateContent)result.Data;
+        }
+        // await LoadCancelledsAsync(Username);
+        // await LoadNewApplicationsAsync(Username);
+        Navigation.NavigateTo("/Planners", forceLoad: true);
+    }
+
+    PCRDialog.PCRContent? PCRData { get; set; }
+
+    private async Task PCRAsync(string QuotationID, string ProjectName, string TypeOfQuote, string TransmissionPlanner)
+    {
+        PCRData = new() { Id = 1, ProjectName = ProjectName, QuotationID = QuotationID, TxPlanner = TransmissionPlanner, TypeOfQuote = TypeOfQuote };
+        // Create a new instance of PCRData
+        // to allow the user to cancel the update
+        var data = PCRData with { Id = 0 } ?? new();
+
+        var dialog = await DialogService.ShowDialogAsync<PCRDialog>(data, new DialogParameters()
+            {
+                Height = "750px",
+                Width = "800px",
+                Title = $"Generate PCR for Project - {PCRData.ProjectName}",
+                PreventDismissOnOverlayClick = true,
+                PreventScroll = true,
+            });
+
+        var result = await dialog.Result;
+        if (!result.Cancelled && result.Data != null)
+        {
+            PCRData = (PCRDialog.PCRContent)result.Data;
+        }
+    }
+
+    IssueDialog.IssueContent? IssueData { get; set; }
+
+    private async Task IssueAsync(string QuotationID, string ProjectName, string TypeOfQuote, string TransmissionPlanner)
+    {
+        IssueData = new() { Id = 1, ProjectName = ProjectName, QuotationID = QuotationID, TxPlanner = TransmissionPlanner, TypeOfQuote = TypeOfQuote };
+        // Create a new instance of IssueData
+        // to allow the user to cancel the update
+        var data = IssueData with { Id = 0 } ?? new();
+
+        var dialog = await DialogService.ShowDialogAsync<IssueDialog>(data, new DialogParameters()
+            {
+                Height = "2000px",
+                Width = "1000px",
+                Title = $"Issue Project - {IssueData.ProjectName}",
+                PreventDismissOnOverlayClick = true,
+                PreventScroll = true,
+            });
+
+        var result = await dialog.Result;
+        if (!result.Cancelled && result.Data != null)
+        {
+            IssueData = (IssueDialog.IssueContent)result.Data;
+        }
+        // await LoadIssuedsAsync(Username);
+        // await LoadRegisteredNotIssuedsAsync(Username);
+        Navigation.NavigateTo("/Planners", forceLoad: true);
+    }
+
+    FilesDialog.FilesContent? FilesData { get; set; }
+
+    private async Task FilesAsync(string QuotationID, string ProjectName, string TypeOfQuote, string TransmissionPlanner)
+    {
+        FilesData = new() { Id = 1, ProjectName = ProjectName, QuotationID = QuotationID, TxPlanner = TransmissionPlanner, TypeOfQuote = TypeOfQuote };
+        // Create a new instance of FilesData
+        // to allow the user to cancel the update
+        var data = FilesData with { Id = 0 } ?? new();
+
+        var dialog = await DialogService.ShowDialogAsync<FilesDialog>(data, new DialogParameters()
+            {
+                Height = "1200px",
+                Width = "1000px",
+                Title = $"Project Files - {FilesData.ProjectName}",
+                PreventDismissOnOverlayClick = true,
+                PreventScroll = true,
+            });
+
+        var result = await dialog.Result;
+        if (!result.Cancelled && result.Data != null)
+        {
+            FilesData = (FilesDialog.FilesContent)result.Data;
+        }
+        await LoadIssuedsAsync(Username);
+    }
+
+    private string CreateEncodedUrl(string quotationId, string inAs, string type)
+    {
+        string encodedQuotationId = Uri.EscapeDataString(quotationId);
+        string encodedInAs = Uri.EscapeDataString(inAs);
+        string encodedType = Uri.EscapeDataString(type);
+        return $"/quotation-form/{encodedQuotationId}?inAs={encodedInAs}&type={encodedType}";
+    }
+}
