@@ -1,0 +1,1832 @@
+﻿@using System.ComponentModel.DataAnnotations
+@using System.Diagnostics
+@implements IDialogContentComponent<IssueDialog.IssueContent>
+@inject ISqlDataAccess sql
+@inject IDbContextFactory<DataContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IDialogService DialogService
+@inject EmailService emailService
+@inject IConfiguration config
+@rendermode InteractiveServer
+
+<!-- Header -->
+<FluentDialogHeader ShowDismiss="true">
+    <FluentStack VerticalAlignment="VerticalAlignment.Center">
+        <FluentIcon Value="@(new Icons.Regular.Size24.WindowApps())" />
+        <FluentLabel Typo="Typography.Subject">
+            @Dialog.Instance.Parameters.Title
+        </FluentLabel>
+    </FluentStack>
+</FluentDialogHeader>
+
+<!-- Body -->
+<FluentDialogBody>
+    <EditForm EditContext="@_editContext" FormName="issue_form">
+        <DataAnnotationsValidator />
+        <FluentStack Id="pnlIssue" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentLabel Typo="Typography.H4">Fill in all required details</FluentLabel>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%;">
+                <div>
+                    <FluentTextField Name="quotation_id"
+                                     @bind-Value="@Content.QuotationID"
+                                     Label="Quotation ID"
+                                     Disabled="true"
+                                     Style="width:250px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="project_name"
+                                     @bind-Value="@Content.ProjectName"
+                                     Label="Project Name"
+                                     Style="width:350px;" Required />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <div>
+                        <FluentDatePicker Name="txtExpDate" DisabledDateFunc="@DisabledDate" @bind-Value="@Content.ExpireDate" Label="Quote Expiry Date" Style="width:300px;" Required />
+                    </div>
+                </div>                
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">                
+                <div>
+                    <FluentCombobox Height="200px" Label="Recommended Option" Position="SelectPosition.Above" Required Value="@Content.RecommendedOption" SelectedOption="@Content.RecommendedOption" ValueChanged="@OnRecommendedOptionChanged" Style="width:100%;">
+                        <FluentOption Value="">RecommendedOption ...</FluentOption>
+                        <FluentOption Value="Eskom Build">Eskom Build</FluentOption>
+                        <FluentOption Value="Self Build">Self Build</FluentOption>
+                        <FluentOption Value="Both">Both</FluentOption>
+                    </FluentCombobox>
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="technology"
+                                     @bind-Value="@Content.Technology"
+                                     Label="Technology"
+                                     Style="width:300px;" Required />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="programme"
+                                     @bind-Value="@Content.Programme"
+                                     Label="Programme"
+                                     Style="width:300px;" Required />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentTextField Name="add_recipients"
+                                     @bind-Value="@Content.AddRecepients"
+                                     Label="Additional Quote Recepiants: (email separated by ' ;', NO SPACES)"
+                                     Style="width:100%;" Placeholder="e.g. user1@domain.co.za;user2@domain.co.za;user3@domain.co.za" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="reportnumber"
+                                     @bind-Value="@Content.ReportNumber"
+                                     Label="Report Number"
+                                     Style="width:300px;" Required />
+                </div>
+            </FluentStack>
+            <FluentDivider Style="width: 60%;" Role="DividerRole.Presentation"></FluentDivider>
+            <FluentStack Id="pnlEskomBuilCost" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+                <FluentLabel Typo="Typography.H5">ESKOM BUILD COSTS</FluentLabel>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                    <div>
+                        <FluentSwitch @bind-Value="ZeroCostValue" CheckedMessage="Yes" UncheckedMessage="No" @onchange="ZeroCostValueChanged">Zero Cost</FluentSwitch>
+                    </div>
+                </FluentStack>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                    <div>
+                        <FluentTextField Name="txtDedicatedCosts" @bind-Value="formattedDedicatedCosts" Required Disabled="ZeroCostValue" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Dedicated Costs (R)" @onchange="OnDedicatedCostsChanged" />
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentTextField Name="txtSharedCosts" @bind-Value="formattedSharedCosts" Required Disabled="ZeroCostValue" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Shared Costs (R)" @onchange="OnSharedCostsChanged" />
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentTextField Name="txtPreEngCosts" @bind-Value="formattedPreEngCosts" Required Disabled="ZeroCostValue" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Quotation Fee Costs (R)" @onchange="OnPreEngCostsChanged" />
+                    </div>
+                </FluentStack>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                    <div>
+                        <FluentTextField Name="txtUpstreamCosts" @bind-Value="formattedUpstreamCosts" Required Disabled="ZeroCostValue" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Upstream Costs (R)" @onchange="OnUpstreamCostsChanged" />
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentTextField Name="txtEskomBuildCosts" @bind-Value="formattedTotalEskomBuildCosts" Required Disabled="true" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Total Eskom Build Costs (R)" @onchange="OnEskomBuildChanged" />
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                    </div>
+                </FluentStack>
+            </FluentStack>
+            <FluentDivider Style="width: 60%;" Role="DividerRole.Presentation"></FluentDivider>
+            <FluentStack Id="pnlSelfBuildCosts" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+                <FluentLabel Typo="Typography.H5">SELF BUILD COSTS</FluentLabel>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                    <div>
+                        <FluentTextField Name="txtMonopolyWorks" @bind-Value="formattedMonopolyWorks" Required Disabled="ZeroCostValue" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Monopoly Works (R)" @onchange="OnMonopolyWorksChanged" />
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentTextField Name="txtPreEngCosts2" @bind-Value="formattedPreEngCosts" Required Disabled="true" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Quotation Fee Costs (R)" @onchange="OnPreEngCostsChanged" />
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentTextField Name="txtSelfBuildCosts" @bind-Value="formattedTotalSelfBuildCosts" Required Disabled="true" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Total Self Build Costs (R)" @onchange="OnSelfBuildChanged" />
+                    </div>
+                </FluentStack>
+            </FluentStack>
+            <FluentDivider Style="width: 60%;" Role="DividerRole.Presentation"></FluentDivider>
+            <FluentStack Id="pnlAppAttachments" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+                <FluentLabel Typo="Typography.H5">PROJECT FILES</FluentLabel>
+                <FluentCard MinimalStyle="true">
+                    <FluentLabel Typo="Typography.H6">Quotation Document (Required)</FluentLabel>
+                    <div style="width:50%;">
+                        <FluentInputFile @ref="@myFileByStream"
+                                         AnchorId="MyUploadStream"
+                                         DragDropZoneVisible="false"
+                                         Mode="InputFileMode.Stream"
+                                         Multiple="false"
+                                         MaximumFileSize="@(20 * 1024 * 1024)"
+                                         Accept=".pdf"
+                                         OnFileUploaded="@OnFileUploadedAsync"
+                                         OnCompleted="@OnCompleted" />
+
+                        <FluentProgress Min="0" Max="100" Value="@progressPercent" Visible="@(progressPercent > 0)" />
+                        <FluentLabel Alignment="HorizontalAlignment.Center">
+                            @progressTitle
+                        </FluentLabel>
+                    </div>
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                        <div>
+                            @if (uploadedFiles != null && uploadedFiles.Any())
+                            {
+                                <FluentLabel Typo="Typography.Body">File Name: @uploadedFiles.First().FileName.ToString(), File Size: @uploadedFiles.First().FileSize.ToString()</FluentLabel>
+                            }
+                            else
+                            {
+                                <FluentLabel Typo="Typography.Body">No file uploaded.</FluentLabel>
+                            }
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentButton Appearance="Appearance.Accent" Id="MyUploadStream" Disabled="@(uploading || DisableAppFilesUpload)">
+                                Choose file
+                            </FluentButton>
+                        </div>
+                    </FluentStack>
+                </FluentCard>
+                <FluentCard MinimalStyle="true">
+                    <FluentLabel Typo="Typography.H6">Application File (Required)</FluentLabel>
+                    <div style="width:50%;">
+                        <FluentInputFile @ref="@myFileByStreamApp"
+                                         AnchorId="MyUploadStreamApp"
+                                         DragDropZoneVisible="false"
+                                         Mode="InputFileMode.Stream"
+                                         Multiple="true"
+                                         MaximumFileSize="@(20 * 1024 * 1024)"
+                                         MaximumFileCount="1"
+                                         Accept=".pdf"
+                                         OnFileUploaded="@OnAppFileUploadedAsync"
+                                         OnCompleted="@OnAppCompleted" />
+
+                        <FluentProgress Min="0" Max="100" Value="@appProgressPercent" Visible="@(appProgressPercent > 0)" />
+                        <FluentLabel Alignment="HorizontalAlignment.Center">
+                            @appProgressTitle
+                        </FluentLabel>
+                    </div>
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                        <div>
+                            @if (uploadedAppFiles != null && uploadedAppFiles.Any())
+                            {
+                                <FluentLabel Typo="Typography.Body">File Name: @uploadedAppFiles.First().FileName.ToString(), File Size: @uploadedAppFiles.First().FileSize.ToString()</FluentLabel>
+                            }
+                            else
+                            {
+                                <FluentLabel Typo="Typography.Body">No file uploaded.</FluentLabel>
+                            }
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentButton Appearance="Appearance.Accent" Id="MyUploadStreamApp" Disabled="@(uploading || DisableAppFilesUpload)">
+                                Choose file
+                            </FluentButton>
+                        </div>
+                    </FluentStack>
+                </FluentCard>
+                <FluentCard MinimalStyle="true">
+                    <FluentLabel Typo="Typography.H6">Project Costing Request - PCR (Required)</FluentLabel>
+                    <div style="width:50%;">
+                        <FluentInputFile @ref="@myFileByStreamPCR"
+                                         AnchorId="MyUploadStreamPCR"
+                                         DragDropZoneVisible="false"
+                                         Mode="InputFileMode.Stream"
+                                         Multiple="true"
+                                         MaximumFileSize="@(20 * 1024 * 1024)"
+                                         MaximumFileCount="1"
+                                         Accept=".pdf"
+                                         OnFileUploaded="@OnPCRFileUploadedAsync"
+                                         OnCompleted="@OnPCRCompleted" />
+
+                        <FluentProgress Min="0" Max="100" Value="@PcrProgressPercent" Visible="@(PcrProgressPercent > 0)" />
+                        <FluentLabel Alignment="HorizontalAlignment.Center">
+                            @PcrProgressTitle
+                        </FluentLabel>
+                    </div>
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                        <div>
+                            @if (uploadedPCRFiles != null && uploadedPCRFiles.Any())
+                            {
+                                <FluentLabel Typo="Typography.Body">File Name: @uploadedPCRFiles.First().FileName.ToString(), File Size: @uploadedPCRFiles.First().FileSize.ToString()</FluentLabel>
+                            }
+                            else
+                            {
+                                <FluentLabel Typo="Typography.Body">No file uploaded.</FluentLabel>
+                            }
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentButton Appearance="Appearance.Accent" Id="MyUploadStreamPCR" Disabled="@(uploading || DisableAppFilesUpload)">
+                                Choose file
+                            </FluentButton>
+                        </div>
+                    </FluentStack>
+                </FluentCard>
+                <FluentCard MinimalStyle="true">
+                    <FluentLabel Typo="Typography.H6">Milestone Sheet (Required)</FluentLabel>
+                    <div style="width:50%;">
+                        <FluentInputFile @ref="@myFileByStreamMilestone"
+                                         AnchorId="MyUploadStreamMilestone"
+                                         DragDropZoneVisible="false"
+                                         Mode="InputFileMode.Stream"
+                                         Multiple="true"
+                                         MaximumFileSize="@(20 * 1024 * 1024)"
+                                         MaximumFileCount="1"
+                                         Accept=".pdf, .docx"
+                                         OnFileUploaded="@OnMilestoneFileUploadedAsync"
+                                         OnCompleted="@OnMilestoneCompleted" />
+
+                        <FluentProgress Min="0" Max="100" Value="@MilestoneProgressPercent" Visible="@(MilestoneProgressPercent > 0)" />
+                        <FluentLabel Alignment="HorizontalAlignment.Center">
+                            @MilestoneProgressTitle
+                        </FluentLabel>
+                    </div>
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                        <div>
+                            @if (uploadedMilestoneFiles != null && uploadedMilestoneFiles.Any())
+                            {
+                                <FluentLabel Typo="Typography.Body">File Name: @uploadedMilestoneFiles.First().FileName.ToString(), File Size: @uploadedMilestoneFiles.First().FileSize.ToString()</FluentLabel>
+                            }
+                            else
+                            {
+                                <FluentLabel Typo="Typography.Body">No file uploaded.</FluentLabel>
+                            }
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentButton Appearance="Appearance.Accent" Id="MyUploadStreamMilestone" Disabled="@(uploading || DisableAppFilesUpload)">
+                                Choose file
+                            </FluentButton>
+                        </div>
+                    </FluentStack>
+                </FluentCard>
+                <FluentCard MinimalStyle="true">
+                    <FluentLabel Typo="Typography.H6">Project Costing</FluentLabel>
+                    <div style="width:50%;">
+                        <FluentInputFile @ref="@myFileByStreamCosting"
+                                         AnchorId="MyUploadStreamCosting"
+                                         DragDropZoneVisible="false"
+                                         Mode="InputFileMode.Stream"
+                                         Multiple="true"
+                                         MaximumFileSize="@(20 * 1024 * 1024)"
+                                         MaximumFileCount="1"
+                                         Accept=".pdf"
+                                         OnFileUploaded="@OnCostingFileUploadedAsync"
+                                         OnCompleted="@OnCostingCompleted" />
+
+                        <FluentProgress Min="0" Max="100" Value="@CostingProgressPercent" Visible="@(CostingProgressPercent > 0)" />
+                        <FluentLabel Alignment="HorizontalAlignment.Center">
+                            @CostingProgressTitle
+                        </FluentLabel>
+                    </div>
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                        <div>
+                            @if (uploadedCostingFiles != null && uploadedCostingFiles.Any())
+                            {
+                                <FluentLabel Typo="Typography.Body">File Name: @uploadedCostingFiles.First().FileName.ToString(), File Size: @uploadedCostingFiles.First().FileSize.ToString()</FluentLabel>
+                            }
+                            else
+                            {
+                                <FluentLabel Typo="Typography.Body">No file uploaded.</FluentLabel>
+                            }
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentButton Appearance="Appearance.Accent" Id="MyUploadStreamCosting" Disabled="@(uploading || DisableAppFilesUpload)">
+                                Choose file
+                            </FluentButton>
+                        </div>
+                    </FluentStack>
+                </FluentCard>
+                <FluentCard MinimalStyle="true">
+                    <FluentLabel Typo="Typography.H6">Report</FluentLabel>
+                    <div style="width:50%;">
+                        <FluentInputFile @ref="@myFileByStreamReport"
+                                         AnchorId="MyUploadStreamReport"
+                                         DragDropZoneVisible="false"
+                                         Mode="InputFileMode.Stream"
+                                         Multiple="true"
+                                         MaximumFileSize="@(20 * 1024 * 1024)"
+                                         MaximumFileCount="2"
+                                         Accept=".pdf"
+                                         OnFileUploaded="@OnReportFileUploadedAsync"
+                                         OnCompleted="@OnReportCompleted" />
+
+                        <FluentProgress Min="0" Max="100" Value="@ReportProgressPercent" Visible="@(ReportProgressPercent > 0)" />
+                        <FluentLabel Alignment="HorizontalAlignment.Center">
+                            @ReportProgressTitle
+                        </FluentLabel>
+                    </div>
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                        <div>
+                            @if (uploadedReportFiles != null && uploadedReportFiles.Any())
+                            {
+                                <FluentDataGrid Items="@uploadedReportFiles">
+                                    <PropertyColumn Property="@(p => p.FileName)" Title="File Name" />
+                                    <PropertyColumn Property="@(p => p.UploadDate)" Title="Upload Date" />
+                                    <PropertyColumn Property="@(p => p.FileSize)" Title="File Size" />
+                                    <TemplateColumn Title="View">
+                                        <ChildContent Context="file">
+                                            <FluentAnchor Href="@CreateReportWebPath(file.FileName)" Target="_blank" Appearance="Appearance.Outline" IconStart="@(new Icons.Regular.Size20.ContentView())"></FluentAnchor>
+                                            <FluentButton @onclick="() => DeleteFile(file.FilePath)">Delete</FluentButton>
+                                        </ChildContent>
+                                    </TemplateColumn>
+                                </FluentDataGrid>
+                            }
+                            else
+                            {
+                                <FluentLabel Typo="Typography.Body">No file uploaded.</FluentLabel>
+                            }
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentButton Appearance="Appearance.Accent" Id="MyUploadStreamReport" Disabled="@(uploading || DisableAppFilesUpload)">
+                                Choose file
+                            </FluentButton>
+                        </div>
+                    </FluentStack>
+                </FluentCard>
+                <FluentCard MinimalStyle="true">
+                    <FluentLabel Typo="Typography.H6">Case Files</FluentLabel>
+                    <div style="width:50%;">
+                        <FluentInputFile @ref="@myFileByStreamCase"
+                                         AnchorId="MyUploadStreamCase"
+                                         DragDropZoneVisible="false"
+                                         Mode="InputFileMode.Stream"
+                                         Multiple="true"
+                                         MaximumFileSize="@(20 * 1024 * 1024)"
+                                         MaximumFileCount="10"
+                                         OnFileUploaded="@OnCaseFileUploadedAsync"
+                                         OnCompleted="@OnCaseCompleted" />
+
+                        <FluentProgress Min="0" Max="100" Value="@CaseProgressPercent" Visible="@(CaseProgressPercent > 0)" />
+                        <FluentLabel Alignment="HorizontalAlignment.Center">
+                            @CaseProgressTitle
+                        </FluentLabel>
+                    </div>
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                        <div>
+                            @if (uploadedCaseFiles != null && uploadedCaseFiles.Any())
+                            {
+                                <FluentDataGrid Items="@uploadedCaseFiles">
+                                    <PropertyColumn Property="@(p => p.FileName)" Title="File Name" />
+                                    <PropertyColumn Property="@(p => p.UploadDate)" Title="Upload Date" />
+                                    <PropertyColumn Property="@(p => p.FileSize)" Title="File Size" />
+                                    <TemplateColumn Title="View">
+                                        <ChildContent Context="file">
+                                            <FluentAnchor Href="@CreateCaseFileWebPath(file.FileName)" Target="_blank" Appearance="Appearance.Outline" IconStart="@(new Icons.Regular.Size20.ContentView())"></FluentAnchor>
+                                            <FluentButton @onclick="() => DeleteCaseFile(file.FilePath)">Delete</FluentButton>
+                                        </ChildContent>
+                                    </TemplateColumn>
+                                </FluentDataGrid>
+                            }
+                            else
+                            {
+                                <FluentLabel Typo="Typography.Body">No file(s) uploaded.</FluentLabel>
+                            }
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentButton Appearance="Appearance.Accent" Id="MyUploadStreamCase" Disabled="@(uploading || DisableAppFilesUpload)">
+                                Choose file
+                            </FluentButton>
+                        </div>
+                    </FluentStack>
+                </FluentCard>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <div style="color: var(--error);">
+                        <FluentValidationSummary />
+                    </div>
+                </div>
+                <div>
+                    @if (errorsList.Count > 0)
+                    {
+                        <ul class="text-danger">
+                            <FluentMessageBar Title="Error(s) occurred:" Intent="@MessageIntent.Error" Style="width: 900px;">
+                                <ul>
+                                    @foreach (var error in errorsList)
+                                    {
+                                        <li>@error</li>
+                                    }
+                                </ul>
+                            </FluentMessageBar>
+                        </ul>
+                    }
+                </div>
+            </FluentStack>        
+        </FluentStack>
+    </EditForm>
+</FluentDialogBody>
+
+<!-- Footer -->
+<FluentDialogFooter>
+    <FluentButton Appearance="Appearance.Accent"
+                  Disabled="@(!_editContext.Validate() || DisableSave)"
+                  OnClick="@SaveAsync">
+        Issue Quotation
+    </FluentButton>
+    <FluentButton Appearance="Appearance.Neutral"
+                  Disabled="@(!DisableSave)"
+                  OnClick="@CancelAsync">
+        Cancel
+    </FluentButton>
+</FluentDialogFooter>
+
+@code
+{
+    private EditContext _editContext = default!;
+    private IQueryable<string>? Planners;
+    private List<string>? planners;
+    private List<string> PlannerNames { get; set; } = new List<string>();
+    private List<string> Grids { get; set; } = new List<string>();
+    private List<string> Chiefs { get; set; } = new List<string>();
+    private Boolean disableSaveButton = false;
+    private string errors = "";
+    private string issueWarning = "";
+    private List<DateTime>? holidays;
+    public string to = "";
+    int? progressPercent, appProgressPercent, PcrProgressPercent, MilestoneProgressPercent, CostingProgressPercent, ReportProgressPercent, CaseProgressPercent;
+    string? progressTitle, appProgressTitle, PcrProgressTitle, MilestoneProgressTitle, CostingProgressTitle, ReportProgressTitle, CaseProgressTitle;
+    FluentInputFile? myFileByStream = default!;
+    FluentInputFile? myFileByStreamApp = default!;
+    FluentInputFile? myFileByStreamPCR = default!;
+    FluentInputFile? myFileByStreamMilestone = default!;
+    FluentInputFile? myFileByStreamCosting = default!;
+    FluentInputFile? myFileByStreamReport = default!;
+    FluentInputFile? myFileByStreamCase = default!;
+    bool uploading = false; // Flag to track whether files are currently being uploaded
+    private bool DisableAppFilesUpload { get; set; } = false;
+    List<string> Files = new();
+    List<string> errorsList = new();
+    IQueryable<UploadedFile> uploadedFiles, uploadedAppFiles, uploadedPCRFiles, uploadedMilestoneFiles, uploadedCostingFiles, uploadedReportFiles, uploadedCaseFiles;
+    List<UploadedFile> uploadedFilesList = new List<UploadedFile>(); // List to store uploaded files
+    DateTime ExpDate;
+
+    HorizontalAlignment Horizontal;
+    VerticalAlignment Vertical;
+
+    [CascadingParameter]
+    public FluentDialog Dialog { get; set; } = default!;
+
+    [Parameter]
+    public IssueDialog.IssueContent Content { get; set; } = default!;
+
+    private async Task LoadPlanners()
+    {
+        PlannerNames = await sql.GetPlanners(
+                "dbo.spGetPlanners",
+                "DefaultConnection",
+                null);
+    }
+
+    private async Task LoadGrids()
+    {
+        Grids = await sql.GetGrids(
+                "dbo.spGetGrids",
+                "DefaultConnection",
+                null);
+    }
+
+    private async Task LoadChiefs()
+    {
+        Chiefs = await sql.GetChiefs(
+                "dbo.spGetChiefs",
+                "DefaultConnection",
+                null);
+    }
+
+    string path;
+    async Task OnFileUploadedAsync(FluentInputFileEventArgs file)
+    {
+
+        errorsList.Clear();
+        progressPercent = file.ProgressPercent;
+        progressTitle = file.ProgressTitle;
+        try
+        {
+            // Set uploading flag to true while files are being uploaded
+            uploading = true;
+
+            var parameters = new
+            {
+                QuotationID = Content.QuotationID
+            };
+
+            //relativePath = await sql.getRelativePath("dbo.spGetProjectFiles", "DefaultConnection", parameters);
+            //string newFileName = Path.ChangeExtension(General_Static_Routines.formatText(DateTime.Now.ToShortDateString()) + General_Static_Routines.formatText(Content.QuotationID!) + Path.GetRandomFileName(), Path.GetExtension(file.Name));
+            string newFileName = Path.ChangeExtension(Content.QuotationID!.Replace("/", ""), Path.GetExtension(file.Name));
+            path = Path.Combine(config.GetValue<string>("FileStorage")!, Content.QuotationID!.Replace("/", "") + "\\QuotationLetter", newFileName);
+
+            // //if there is no relativePath, create it
+            // if (string.IsNullOrWhiteSpace(relativePath) == true)
+            // {
+            //     pathInd = "N";
+            //     relativePath = Path.Combine(General_Static_Routines.formatText(QuotationID!) + "\\Application");
+            // }
+
+            // Ensure the directory exists
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+
+            // Save the file
+            await using (FileStream fs = new(path, FileMode.Create))
+            {
+                await file.Stream!.CopyToAsync(fs);
+            }
+
+            Files.Add(path); // Add the file path to the list
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing Quotation Document: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+        finally
+        {
+            // Set uploading flag to false after upload is complete
+            uploading = false;
+        }
+
+        // After uploading the file, add it to the uploadedFiles list
+        uploadedFilesList.Add(new UploadedFile(file.Name, DateTime.Now, file.Size, path)
+            {
+                FileName = file.Name,
+                UploadDate = DateTime.Now,
+                FileSize = file.Size,
+                FilePath = path
+            });
+    }
+
+    async Task OnAppFileUploadedAsync(FluentInputFileEventArgs file)
+    {
+
+        errorsList.Clear();
+        appProgressPercent = file.ProgressPercent;
+        appProgressTitle = file.ProgressTitle;
+        try
+        {
+            // Set uploading flag to true while files are being uploaded
+            uploading = true;
+
+            var parameters = new
+            {
+                QuotationID = Content.QuotationID
+            };
+
+            //relativePath = await sql.getRelativePath("dbo.spGetProjectFiles", "DefaultConnection", parameters);
+            string newFileName = Path.ChangeExtension(DateTime.Now.ToShortDateString().Replace("/", "") + "Application" + Path.GetRandomFileName(), Path.GetExtension(file.Name));
+            //string newFileName = Path.ChangeExtension(General_Static_Routines.formatText(Content.QuotationID!), Path.GetExtension(file.Name));
+            path = Path.Combine(config.GetValue<string>("FileStorage")!, Content.QuotationID!.Replace("/", "") + "\\Application", newFileName);
+
+            // //if there is no relativePath, create it
+            // if (string.IsNullOrWhiteSpace(relativePath) == true)
+            // {
+            //     pathInd = "N";
+            //     relativePath = Path.Combine(General_Static_Routines.formatText(QuotationID!) + "\\Application");
+            // }
+
+            // Ensure the directory exists
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+
+            // Save the file
+            await using (FileStream fs = new(path, FileMode.Create))
+            {
+                await file.Stream!.CopyToAsync(fs);
+            }
+
+            Files.Add(path); // Add the file path to the list
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing Application file: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+        finally
+        {
+            // Set uploading flag to false after upload is complete
+            uploading = false;
+        }
+
+        // After uploading the file, add it to the uploadedFiles list
+        uploadedFilesList.Add(new UploadedFile(file.Name, DateTime.Now, file.Size, path)
+            {
+                FileName = file.Name,
+                UploadDate = DateTime.Now,
+                FileSize = file.Size,
+                FilePath = path
+            });
+    }
+
+    async Task OnPCRFileUploadedAsync(FluentInputFileEventArgs file)
+    {
+
+        errorsList.Clear();
+        PcrProgressPercent = file.ProgressPercent;
+        PcrProgressTitle = file.ProgressTitle;
+        try
+        {
+            // Set uploading flag to true while files are being uploaded
+            uploading = true;
+
+            var parameters = new
+            {
+                QuotationID = Content.QuotationID
+            };
+
+            //relativePath = await sql.getRelativePath("dbo.spGetProjectFiles", "DefaultConnection", parameters);
+            string newFileName = Path.ChangeExtension(DateTime.Now.ToShortDateString().Replace("/", "") + "PCR" + Path.GetRandomFileName(), Path.GetExtension(file.Name));
+            //string newFileName = Path.ChangeExtension(General_Static_Routines.formatText(Content.QuotationID!), Path.GetExtension(file.Name));
+            path = Path.Combine(config.GetValue<string>("FileStorage")!, Content.QuotationID!.Replace("/", "") + "\\PCR", newFileName);
+
+            // //if there is no relativePath, create it
+            // if (string.IsNullOrWhiteSpace(relativePath) == true)
+            // {
+            //     pathInd = "N";
+            //     relativePath = Path.Combine(General_Static_Routines.formatText(QuotationID!) + "\\Application");
+            // }
+
+            // Ensure the directory exists
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+
+            // Save the file
+            await using (FileStream fs = new(path, FileMode.Create))
+            {
+                await file.Stream!.CopyToAsync(fs);
+            }
+
+            Files.Add(path); // Add the file path to the list
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing PCR file: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+        finally
+        {
+            // Set uploading flag to false after upload is complete
+            uploading = false;
+        }
+
+        // After uploading the file, add it to the uploadedFiles list
+        uploadedFilesList.Add(new UploadedFile(file.Name, DateTime.Now, file.Size, path)
+            {
+                FileName = file.Name,
+                UploadDate = DateTime.Now,
+                FileSize = file.Size,
+                FilePath = path
+            });
+    }
+
+    async Task OnMilestoneFileUploadedAsync(FluentInputFileEventArgs file)
+    {
+
+        errorsList.Clear();
+        MilestoneProgressPercent = file.ProgressPercent;
+        MilestoneProgressTitle = file.ProgressTitle;
+        try
+        {
+            // Set uploading flag to true while files are being uploaded
+            uploading = true;
+
+            var parameters = new
+            {
+                QuotationID = Content.QuotationID
+            };
+
+            //relativePath = await sql.getRelativePath("dbo.spGetProjectFiles", "DefaultConnection", parameters);
+            string newFileName = Path.ChangeExtension(DateTime.Now.ToShortDateString().Replace("/", "") + "Milestone" + Path.GetRandomFileName(), Path.GetExtension(file.Name));
+            //string newFileName = Path.ChangeExtension(General_Static_Routines.formatText(Content.QuotationID!), Path.GetExtension(file.Name));
+            path = Path.Combine(config.GetValue<string>("FileStorage")!, Content.QuotationID!.Replace("/", "") + "\\Milestone", newFileName);
+
+            // //if there is no relativePath, create it
+            // if (string.IsNullOrWhiteSpace(relativePath) == true)
+            // {
+            //     pathInd = "N";
+            //     relativePath = Path.Combine(General_Static_Routines.formatText(QuotationID!) + "\\Application");
+            // }
+
+            // Ensure the directory exists
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+
+            // Save the file
+            await using (FileStream fs = new(path, FileMode.Create))
+            {
+                await file.Stream!.CopyToAsync(fs);
+            }
+
+            Files.Add(path); // Add the file path to the list
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing Milestone Sheet: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+        finally
+        {
+            // Set uploading flag to false after upload is complete
+            uploading = false;
+        }
+
+        // After uploading the file, add it to the uploadedFiles list
+        uploadedFilesList.Add(new UploadedFile(file.Name, DateTime.Now, file.Size, path)
+            {
+                FileName = file.Name,
+                UploadDate = DateTime.Now,
+                FileSize = file.Size,
+                FilePath = path
+            });
+    }
+
+    async Task OnCostingFileUploadedAsync(FluentInputFileEventArgs file)
+    {
+
+        errorsList.Clear();
+        CostingProgressPercent = file.ProgressPercent;
+        CostingProgressTitle = file.ProgressTitle;
+        try
+        {
+            // Set uploading flag to true while files are being uploaded
+            uploading = true;
+
+            var parameters = new
+            {
+                QuotationID = Content.QuotationID
+            };
+
+            //relativePath = await sql.getRelativePath("dbo.spGetProjectFiles", "DefaultConnection", parameters);
+            string newFileName = Path.ChangeExtension(DateTime.Now.ToShortDateString().Replace("/", "") + "Costing" + Path.GetRandomFileName(), Path.GetExtension(file.Name));
+            //string newFileName = Path.ChangeExtension(General_Static_Routines.formatText(Content.QuotationID!), Path.GetExtension(file.Name));
+            path = Path.Combine(config.GetValue<string>("FileStorage")!, Content.QuotationID!.Replace("/", "") + "\\Costing", newFileName);
+
+            // //if there is no relativePath, create it
+            // if (string.IsNullOrWhiteSpace(relativePath) == true)
+            // {
+            //     pathInd = "N";
+            //     relativePath = Path.Combine(General_Static_Routines.formatText(QuotationID!) + "\\Application");
+            // }
+
+            // Ensure the directory exists
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+
+            // Save the file
+            await using (FileStream fs = new(path, FileMode.Create))
+            {
+                await file.Stream!.CopyToAsync(fs);
+            }
+
+            Files.Add(path); // Add the file path to the list
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing Costing Document: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+        finally
+        {
+            // Set uploading flag to false after upload is complete
+            uploading = false;
+        }
+
+        // After uploading the file, add it to the uploadedFiles list
+        uploadedFilesList.Add(new UploadedFile(file.Name, DateTime.Now, file.Size, path)
+            {
+                FileName = file.Name,
+                UploadDate = DateTime.Now,
+                FileSize = file.Size,
+                FilePath = path
+            });
+    }
+
+    async Task OnReportFileUploadedAsync(FluentInputFileEventArgs file)
+    {
+
+        errorsList.Clear();
+        ReportProgressPercent = file.ProgressPercent;
+        ReportProgressTitle = file.ProgressTitle;
+        try
+        {
+            // Set uploading flag to true while files are being uploaded
+            uploading = true;
+
+            var parameters = new
+            {
+                QuotationID = Content.QuotationID
+            };
+
+            //relativePath = await sql.getRelativePath("dbo.spGetProjectFiles", "DefaultConnection", parameters);
+            string newFileName = Path.ChangeExtension(DateTime.Now.ToShortDateString().Replace("/", "") + "Report" + Path.GetRandomFileName(), Path.GetExtension(file.Name));
+            //string newFileName = Path.ChangeExtension(General_Static_Routines.formatText(Content.QuotationID!), Path.GetExtension(file.Name));
+            path = Path.Combine(config.GetValue<string>("FileStorage")!, Content.QuotationID!.Replace("/", "") + "\\Report", newFileName);
+
+            // //if there is no relativePath, create it
+            // if (string.IsNullOrWhiteSpace(relativePath) == true)
+            // {
+            //     pathInd = "N";
+            //     relativePath = Path.Combine(General_Static_Routines.formatText(QuotationID!) + "\\Application");
+            // }
+
+            // Ensure the directory exists
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+
+            // Save the file
+            await using (FileStream fs = new(path, FileMode.Create))
+            {
+                await file.Stream!.CopyToAsync(fs);
+            }
+
+            Files.Add(path); // Add the file path to the list
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing Report Document: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+        finally
+        {
+            // Set uploading flag to false after upload is complete
+            uploading = false;
+        }
+
+        // After uploading the file, add it to the uploadedFiles list
+        uploadedFilesList.Add(new UploadedFile(file.Name, DateTime.Now, file.Size, path)
+            {
+                FileName = file.Name,
+                UploadDate = DateTime.Now,
+                FileSize = file.Size,
+                FilePath = path
+            });
+    }
+
+    async Task OnCaseFileUploadedAsync(FluentInputFileEventArgs file)
+    {
+
+        errorsList.Clear();
+        CaseProgressPercent = file.ProgressPercent;
+        CaseProgressTitle = file.ProgressTitle;
+        try
+        {
+            // Set uploading flag to true while files are being uploaded
+            uploading = true;
+
+            var parameters = new
+            {
+                QuotationID = Content.QuotationID
+            };
+
+            //relativePath = await sql.getRelativePath("dbo.spGetProjectFiles", "DefaultConnection", parameters);
+            string newFileName = Path.ChangeExtension(DateTime.Now.ToShortDateString().Replace("/", "") + "CaseFile" + Path.GetRandomFileName(), Path.GetExtension(file.Name));
+            //string newFileName = Path.ChangeExtension(General_Static_Routines.formatText(Content.QuotationID!), Path.GetExtension(file.Name));
+            path = Path.Combine(config.GetValue<string>("FileStorage")!, Content.QuotationID!.Replace("/", "") + "\\CaseFiles", newFileName);
+
+            // //if there is no relativePath, create it
+            // if (string.IsNullOrWhiteSpace(relativePath) == true)
+            // {
+            //     pathInd = "N";
+            //     relativePath = Path.Combine(General_Static_Routines.formatText(QuotationID!) + "\\Application");
+            // }
+
+            // Ensure the directory exists
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+
+            // Save the file
+            await using (FileStream fs = new(path, FileMode.Create))
+            {
+                await file.Stream!.CopyToAsync(fs);
+            }
+
+            Files.Add(path); // Add the file path to the list
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing Case Files: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+        finally
+        {
+            // Set uploading flag to false after upload is complete
+            uploading = false;
+        }
+
+        // After uploading the file, add it to the uploadedFiles list
+        uploadedFilesList.Add(new UploadedFile(file.Name, DateTime.Now, file.Size, path)
+            {
+                FileName = file.Name,
+                UploadDate = DateTime.Now,
+                FileSize = file.Size,
+                FilePath = path
+            });
+    }
+
+    async Task OnCompleted(IEnumerable<FluentInputFileEventArgs> files)
+    {
+        progressPercent = myFileByStream!.ProgressPercent;
+        progressTitle = myFileByStream!.ProgressTitle;
+
+        try
+        {
+            uploadedFiles = uploadedFilesList.AsQueryable();
+
+            //load Files on Grid
+            GetApplicationFilesFromDirectory();
+
+            //var dialog = await DialogService.ShowSuccessAsync("Quotation Document Uploaded Successfully");
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing Quotation file: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+    }
+
+    async Task OnAppCompleted(IEnumerable<FluentInputFileEventArgs> files)
+    {
+        appProgressPercent = myFileByStreamApp!.ProgressPercent;
+        appProgressTitle = myFileByStreamApp!.ProgressTitle;
+
+        try
+        {
+            uploadedAppFiles = uploadedFilesList.AsQueryable();
+
+            //load Files on Grid
+            GetApplicationFilesFromDirectory();
+
+            //var dialog = await DialogService.ShowSuccessAsync("Quotation Document Uploaded Successfully");
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing Application file: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+    }
+
+    async Task OnPCRCompleted(IEnumerable<FluentInputFileEventArgs> files)
+    {
+        PcrProgressPercent = myFileByStreamPCR!.ProgressPercent;
+        PcrProgressTitle = myFileByStreamPCR!.ProgressTitle;
+
+        try
+        {
+            uploadedPCRFiles = uploadedFilesList.AsQueryable();
+
+            //load Files on Grid
+            GetApplicationFilesFromDirectory();
+
+            //var dialog = await DialogService.ShowSuccessAsync("Quotation Document Uploaded Successfully");
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing PCR file: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+    }
+
+    async Task OnMilestoneCompleted(IEnumerable<FluentInputFileEventArgs> files)
+    {
+        MilestoneProgressPercent = myFileByStreamMilestone!.ProgressPercent;
+        MilestoneProgressTitle = myFileByStreamMilestone!.ProgressTitle;
+
+        try
+        {
+            uploadedMilestoneFiles = uploadedFilesList.AsQueryable();
+
+            //load Files on Grid
+            GetApplicationFilesFromDirectory();
+
+            //var dialog = await DialogService.ShowSuccessAsync("Quotation Document Uploaded Successfully");
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing PCR file: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+    }
+
+    async Task OnCostingCompleted(IEnumerable<FluentInputFileEventArgs> files)
+    {
+        CostingProgressPercent = myFileByStreamCosting!.ProgressPercent;
+        CostingProgressTitle = myFileByStreamCosting!.ProgressTitle;
+
+        try
+        {
+            uploadedCostingFiles = uploadedFilesList.AsQueryable();
+
+            //load Files on Grid
+            GetApplicationFilesFromDirectory();
+
+            //var dialog = await DialogService.ShowSuccessAsync("Quotation Document Uploaded Successfully");
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing PCR file: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+    }
+
+    async Task OnReportCompleted(IEnumerable<FluentInputFileEventArgs> files)
+    {
+        ReportProgressPercent = myFileByStreamReport!.ProgressPercent;
+        ReportProgressTitle = myFileByStreamReport!.ProgressTitle;
+
+        try
+        {
+            uploadedReportFiles = uploadedFilesList.AsQueryable();
+
+            //load Files on Grid
+            GetApplicationFilesFromDirectory();
+
+            //var dialog = await DialogService.ShowSuccessAsync("Quotation Document Uploaded Successfully");
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing PCR file: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+    }
+
+    async Task OnCaseCompleted(IEnumerable<FluentInputFileEventArgs> files)
+    {
+        CaseProgressPercent = myFileByStreamCase!.ProgressPercent;
+        CaseProgressTitle = myFileByStreamCase!.ProgressTitle;
+
+        try
+        {
+            uploadedCaseFiles = uploadedFilesList.AsQueryable();
+
+            //load Files on Grid
+            GetApplicationFilesFromDirectory();
+
+            //var dialog = await DialogService.ShowSuccessAsync("Quotation Document Uploaded Successfully");
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing PCR file: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+    }
+
+    private void GetApplicationFilesFromDirectory()
+    {
+        string baseDirectory = config.GetValue<string>("FileStorage")!; // Get base directory from appsettings.json
+
+        string fullDirectoryPath = Path.Combine(baseDirectory, Path.Combine(General_Static_Routines.formatText(Content.QuotationID!) + "\\QuotationLetter")); // Full path to Quotation Letter
+        string fullAppDirectoryPath = Path.Combine(baseDirectory, Path.Combine(General_Static_Routines.formatText(Content.QuotationID!) + "\\Application")); // Full path to Application
+        string fullPCRDirectoryPath = Path.Combine(baseDirectory, Path.Combine(General_Static_Routines.formatText(Content.QuotationID!) + "\\PCR")); // Full path to PCR
+        string fullMilestoneDirectoryPath = Path.Combine(baseDirectory, Path.Combine(General_Static_Routines.formatText(Content.QuotationID!) + "\\Milestone")); // Full path to Milestone
+        string fullCostingDirectoryPath = Path.Combine(baseDirectory, Path.Combine(General_Static_Routines.formatText(Content.QuotationID!) + "\\Costing")); // Full path to Costing
+        string fullReportDirectoryPath = Path.Combine(baseDirectory, Path.Combine(General_Static_Routines.formatText(Content.QuotationID!) + "\\Report")); // Full path to Report
+        string fullCaseDirectoryPath = Path.Combine(baseDirectory, Path.Combine(General_Static_Routines.formatText(Content.QuotationID!) + "\\CaseFiles")); // Full path to Case Files
+
+        if (Directory.Exists(fullDirectoryPath))
+        {
+            // You can replace the below logic with your own method to retrieve file information
+            var directory = new System.IO.DirectoryInfo(fullDirectoryPath);
+            var fileList = directory.GetFiles();
+
+            // Populate the IQueryable list with file information
+            uploadedFiles = fileList.Select(file =>
+                new UploadedFile(file.Name, file.LastWriteTime, file.Length, file.FullName)
+                    {
+                        FileName = file.Name,
+                        UploadDate = file.LastWriteTime,
+                        FileSize = file.Length,
+                        FilePath = file.FullName // Use full file path
+                    }).AsQueryable().OrderByDescending(file => file.UploadDate);
+        }
+
+        if (Directory.Exists(fullAppDirectoryPath))
+        {
+            // Retrieve file information
+            var directory = new System.IO.DirectoryInfo(fullAppDirectoryPath);
+            var fileList = directory.GetFiles();
+
+            // Populate the IQueryable list with file information
+            uploadedAppFiles = fileList.Select(file =>
+                new UploadedFile(file.Name, file.LastWriteTime, file.Length, file.FullName)
+                    {
+                        FileName = file.Name,
+                        UploadDate = file.LastWriteTime,
+                        FileSize = file.Length,
+                        FilePath = file.FullName // Use full file path
+                    }).AsQueryable().OrderByDescending(file => file.UploadDate);
+        }
+
+        if (Directory.Exists(fullPCRDirectoryPath))
+        {
+            // Retrieve file information
+            var directory = new System.IO.DirectoryInfo(fullPCRDirectoryPath);
+            var fileList = directory.GetFiles();
+
+            // Populate the IQueryable list with file information
+            uploadedPCRFiles = fileList.Select(file =>
+                new UploadedFile(file.Name, file.LastWriteTime, file.Length, file.FullName)
+                    {
+                        FileName = file.Name,
+                        UploadDate = file.LastWriteTime,
+                        FileSize = file.Length,
+                        FilePath = file.FullName // Use full file path
+                    }).AsQueryable().OrderByDescending(file => file.UploadDate);
+        }
+
+        if (Directory.Exists(fullMilestoneDirectoryPath))
+        {
+            // Retrieve file information
+            var directory = new System.IO.DirectoryInfo(fullMilestoneDirectoryPath);
+            var fileList = directory.GetFiles();
+
+            // Populate the IQueryable list with file information
+            uploadedMilestoneFiles = fileList.Select(file =>
+                new UploadedFile(file.Name, file.LastWriteTime, file.Length, file.FullName)
+                    {
+                        FileName = file.Name,
+                        UploadDate = file.LastWriteTime,
+                        FileSize = file.Length,
+                        FilePath = file.FullName // Use full file path
+                    }).AsQueryable().OrderByDescending(file => file.UploadDate);
+        }
+
+        if (Directory.Exists(fullCostingDirectoryPath))
+        {
+            // Retrieve file information
+            var directory = new System.IO.DirectoryInfo(fullCostingDirectoryPath);
+            var fileList = directory.GetFiles();
+
+            // Populate the IQueryable list with file information
+            uploadedCostingFiles = fileList.Select(file =>
+                new UploadedFile(file.Name, file.LastWriteTime, file.Length, file.FullName)
+                    {
+                        FileName = file.Name,
+                        UploadDate = file.LastWriteTime,
+                        FileSize = file.Length,
+                        FilePath = file.FullName // Use full file path
+                    }).AsQueryable().OrderByDescending(file => file.UploadDate);
+        }
+
+        if (Directory.Exists(fullReportDirectoryPath))
+        {
+            // Retrieve file information
+            var directory = new System.IO.DirectoryInfo(fullReportDirectoryPath);
+            var fileList = directory.GetFiles();
+
+            // Populate the IQueryable list with file information
+            uploadedReportFiles = fileList.Select(file =>
+                new UploadedFile(file.Name, file.LastWriteTime, file.Length, file.FullName)
+                    {
+                        FileName = file.Name,
+                        UploadDate = file.LastWriteTime,
+                        FileSize = file.Length,
+                        FilePath = file.FullName // Use full file path
+                    }).AsQueryable().OrderByDescending(file => file.UploadDate);
+        }
+
+        if (Directory.Exists(fullCaseDirectoryPath))
+        {
+            // Retrieve file information
+            var directory = new System.IO.DirectoryInfo(fullCaseDirectoryPath);
+            var fileList = directory.GetFiles();
+
+            // Populate the IQueryable list with file information
+            uploadedCaseFiles = fileList.Select(file =>
+                new UploadedFile(file.Name, file.LastWriteTime, file.Length, file.FullName)
+                    {
+                        FileName = file.Name,
+                        UploadDate = file.LastWriteTime,
+                        FileSize = file.Length,
+                        FilePath = file.FullName // Use full file path
+                    }).AsQueryable().OrderByDescending(file => file.UploadDate);
+        }
+
+        if ((uploadedFiles == null || !uploadedFiles.Any()) || (uploadedAppFiles == null || !uploadedAppFiles.Any()) || (uploadedPCRFiles == null || !uploadedPCRFiles.Any()) || (uploadedMilestoneFiles == null || !uploadedMilestoneFiles.Any()) || (uploadedCostingFiles == null || !uploadedCostingFiles.Any()) || (uploadedCaseFiles == null || !uploadedCaseFiles.Any()))
+        {
+            DisableSave = true;
+        }
+        else DisableSave = false;
+    }
+
+    public class UploadedFile
+    {
+        public UploadedFile(string filename, DateTime UploadedDate, long size, string filepath)
+        {
+            FileName = filename;
+            UploadDate = UploadedDate;
+            FilePath = filepath;
+        }
+
+        public string FileName { get; set; }
+
+        public DateTime UploadDate { get; set; }
+
+        public long FileSize { get; set; }
+
+        public string FilePath { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _editContext = new EditContext(Content);
+
+        dedicatedCosts = Content.DedicatedCC; sharedCosts = Content.SharedCC; preEngCosts = Content.PreEngCost; upstreamCosts = Content.UpstreamCosts; monopolyWorks = Content.MonopolyWorks; totalSelfBuildCosts = Content.TotalSelfBuildCost; totalEskomBuildCosts = Content.TxCapitalCost;
+        formattedDedicatedCosts = FormatAsCurrency(dedicatedCosts ?? 0); formattedSharedCosts = FormatAsCurrency(sharedCosts ?? 0);
+        formattedPreEngCosts = FormatAsCurrency(preEngCosts ?? 0); formattedUpstreamCosts = FormatAsCurrency(upstreamCosts ?? 0);
+        formattedMonopolyWorks = FormatAsCurrency(monopolyWorks ?? 0); formattedTotalSelfBuildCosts = FormatAsCurrency(totalSelfBuildCosts ?? 0);
+        formattedTotalEskomBuildCosts = FormatAsCurrency(totalEskomBuildCosts ?? 0);
+
+
+        if (Content.TypeOfQuote == "ICE"){
+            ExpDate = DateTime.Now.Date.AddYears(1);
+            Content.ExpireDate = ExpDate;
+        }
+        else{
+            ExpDate = DateTime.Now.Date.AddDays(180);
+            Content.ExpireDate = ExpDate;
+        }
+
+        // Set the initial state of the switch
+        ZeroCostValue = dedicatedCosts == 0;
+
+        GetApplicationFilesFromDirectory();
+    }
+
+    // Event handler for RecommendedOptionChanged event
+    private void OnRecommendedOptionChanged(string newValue)
+    {
+        // Update Content.RecommendedOption property with the newly selected value
+        Content.RecommendedOption = newValue;
+    }
+
+    private bool DisabledDate(DateTime date)
+    {
+        return (date < DateTime.Today);
+    }
+
+    private bool DisableSave { get; set; } = false;
+
+    //This method saves the information captured by Planner on the database
+    //then updates the Quote Issued and Expiry Date
+    //then inserts record into Quotation Project Files table, for missing project files
+    //then send email notification to Submitter, copy Planner and Business Support
+    private async Task SaveAsync()
+    {
+        string cc, subject;
+
+        if(DisableSave == true)
+        {
+            // Not all files uploaded
+            errorsList.Add("Please make sure all required documents are uploaded to continue.");
+            //DisableSave = false;
+            return;
+        }
+
+        var parameters = new
+        {
+            PlannerName = Content.TxPlanner
+        };
+
+        string planner = await sql.getStringValueFromStringInput("dbo.spGetPlannerUsername", "DefaultConnection", parameters);
+
+        var submitterParameters = new
+        {
+            quotationID = Content.QuotationID
+        };
+
+        // get submitter username to send email notification
+        to = await sql.getStringValueFromStringInput("dbo.spgetSubmitterUsernameFromQuotation", "DefaultConnection", submitterParameters) + "@eskom.co.za";
+
+        // string ExpDate;
+        // if (Content.TypeOfQuote == "ICE")
+        //     ExpDate = DateTime.Now.AddYears(1).ToString("yyyy-MM-dd");
+        // else
+        //     ExpDate = DateTime.Now.AddDays(180).ToString("yyyy-MM-dd");
+
+        try
+        {
+            var IssueParameters = new
+            {
+                ExpiryDate = Content.ExpireDate,
+                ExpireDate = ExpDate,
+                RecommendedOption = Content.RecommendedOption,
+                Technology = Content.Technology,
+                Programme = Content.Programme,
+                DedicatedCosts = Content.DedicatedCC,
+                SharedCosts = Content.SharedCC,
+                PreEngCosts = Content.PreEngCost,
+                UpstreamCosts = Content.UpstreamCosts,
+                EskomBuildCosts = Content.TxCapitalCost,
+                MonopolyWorks = Content.MonopolyWorks,
+                SelfBuildCosts = Content.TotalSelfBuildCost,
+                QuotationID = Content.QuotationID
+            };
+
+            await sql.SaveData("dbo.spIssueProject", "DefaultConnection", IssueParameters);
+
+            var ProjectFilesParameter = new
+            {
+                QuotationID = Content.QuotationID
+            };
+            string QuoteType = Content.TypeOfQuote;
+
+            if (QuoteType == "ICE"){
+                QuoteType = "Indicative Cost Estimate";
+                await sql.SaveData("dbo.spInsertProjectFilesICE", "DefaultConnection", ProjectFilesParameter);
+            }
+            if (QuoteType == "Budget"){
+                QuoteType = "Budget Quotation";
+                await sql.SaveData("dbo.spInsertProjectFilesBQ", "DefaultConnection", ProjectFilesParameter);
+            }
+
+            updateProjectFiles();
+
+            // send email notification to Customer, copy Planner and BS
+            //to = "simamamf@eskom.co.za";
+            cc = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za;" + planner + "@eskom.co.za";
+
+            if (Content.AddRecepients != null)
+            {
+                cc = cc + ";" + Content.AddRecepients;
+            }
+            subject = "TEST EMAIL: Application for " + QuoteType + " Issued: " + Content.ProjectName + " - " + Content.QuotationID;
+            string body = "<span style='font-family:Calibri;'>Dear Customer, <br /><br />Your request has been Issued.<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnections/frmCapture.aspx?Id=" + Content.QuotationID + "&type=" + Content.TypeOfQuote.ToUpper() + "&new=O&InAs=S'>click here</a> to download the Quotation Letter.<br /><br /><i>Please take a moment to complete a short <a href='https://forms.microsoft.com/Pages/ResponsePage.aspx?id=3Nuuk2fMUkaqEtJQqHaueWhCiHa-8_tHp3gOuA7T0YVUMFpZSTlCRVdNNURMUTFPTjVNTVNQMjZXWC4u'>Survey</a> to rate our service.</i><br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+            emailService.SendEmail(to, cc, subject, body);
+
+            var successdialog = await DialogService.ShowSuccessAsync("Project Issued Successfully");
+
+            await Dialog.CloseAsync(Content);
+        }
+        catch (Exception ee)
+        {
+            var errdialog = await DialogService.ShowErrorAsync("Error: " + ee.Message);
+            return;
+        }
+        finally
+        {
+            DisableSave = false; // Ensure the flag is reset in case of error
+        }
+    }
+
+    private void updateProjectFiles()
+    {
+        var FilesParameter = new
+        {
+            QuotationID = Content.QuotationID
+        };
+
+        if (Content.TypeOfQuote == "ICE")
+        {            
+            if (uploadedFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdateQuoteICE", "DefaultConnection", FilesParameter);
+            }
+            if (uploadedAppFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdateAppICE", "DefaultConnection", FilesParameter);
+            }
+            if (uploadedPCRFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdatePCRICE", "DefaultConnection", FilesParameter);
+            }
+            if (uploadedMilestoneFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdateMilestoneICE", "DefaultConnection", FilesParameter);
+            }
+            if (uploadedCostingFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdateCostingICE", "DefaultConnection", FilesParameter);
+            }
+            if (uploadedCaseFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdateCaseICE", "DefaultConnection", FilesParameter);
+            }
+            if (uploadedReportFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdateReportICE", "DefaultConnection", FilesParameter);
+            }
+
+            sql.SaveData("dbo.spUpdateAcceptanceICE", "DefaultConnection", FilesParameter);
+            sql.SaveData("dbo.spUpdateSoftCopies", "DefaultConnection", FilesParameter);
+        }
+        else if (Content.TypeOfQuote == "Budget")
+        {
+            if (uploadedFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdateQuoteBQ", "DefaultConnection", FilesParameter);
+            }
+            if (uploadedAppFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdateAppBQ", "DefaultConnection", FilesParameter);
+            }
+            if (uploadedPCRFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdatePCRBQ", "DefaultConnection", FilesParameter);
+            }
+            if (uploadedMilestoneFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdateMilestoneBQ", "DefaultConnection", FilesParameter);
+            }
+            if (uploadedCostingFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdateCostingBQ", "DefaultConnection", FilesParameter);
+            }
+            if (uploadedCaseFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdateCaseBQ", "DefaultConnection", FilesParameter);
+            }
+            if (uploadedReportFiles.Count() > 0)
+            {
+                sql.SaveData("dbo.spUpdateReportBQ", "DefaultConnection", FilesParameter);
+            }
+
+            sql.SaveData("dbo.spUpdateAcceptanceBQ", "DefaultConnection", FilesParameter);
+            sql.SaveData("dbo.spUpdateSoftCopies", "DefaultConnection", FilesParameter);
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        await Dialog.CancelAsync();
+    }
+
+    public record IssueContent
+    {
+        public int Id { get; set; } = 0;
+
+        [Required]
+        public string ProjectName { get; set; } = string.Empty;
+
+        public string TxPlanner { get; set; } = string.Empty;
+
+        public string QuotationID { get; set; } = string.Empty;
+
+        [Required]
+        public string ReportNumber { get; set; } = string.Empty;
+
+        public string TxCustomerName { get; set; } = string.Empty;
+
+        public string CustomerDivision { get; set; } = string.Empty;
+
+        public string Grid { get; set; } = string.Empty;
+
+        public string TypeOfQuote { get; set; } = string.Empty;
+
+        public string ChiefEngineer { get; set; } = string.Empty;
+
+        public string CostCategory { get; set; } = string.Empty;
+
+        [Required]
+        public DateTime? ExpireDate { get; set; } = null;
+
+        public decimal? DedicatedCC { get; set; } = 0;
+
+        public decimal? SharedCC { get; set; } = 0;
+
+        public decimal? PreEngCost { get; set; } = 0;
+
+        public decimal? UpstreamCosts { get; set; } = 0;
+
+        public decimal? MonopolyWorks { get; set; } = 0;
+
+        public decimal? TotalSelfBuildCost { get; set; } = 0;
+
+        public decimal? TxCapitalCost { get; set; } = 0;
+
+        [Required] public string? RecommendedOption { get; set; }
+
+        [Required] public string? Technology { get; set; }
+
+        [Required] public string? Programme { get; set; }
+
+        public string? AddRecepients { get; set; } = null;
+    }
+
+    private string CreateApplicationWebPath(string fileName)
+    {
+        return Path.Combine(config.GetValue<string>("WebStorageRoot")!, Path.Combine(General_Static_Routines.formatText(Content.QuotationID!) + "\\QuotationLetter"), fileName);
+    }
+
+    private string CreateReportWebPath(string fileName)
+    {
+        return Path.Combine(config.GetValue<string>("WebStorageRoot")!, Path.Combine(General_Static_Routines.formatText(Content.QuotationID!) + "\\Report"), fileName);
+    }
+
+    private string CreateCaseFileWebPath(string fileName)
+    {
+        return Path.Combine(config.GetValue<string>("WebStorageRoot")!, Path.Combine(General_Static_Routines.formatText(Content.QuotationID!) + "\\CaseFiles"), fileName);
+    }
+
+    // Method to delete a file
+    void DeleteFile(string filePath)
+    {
+        try
+        {
+            // Ensure the path is correct and file exists
+            if (File.Exists(filePath))
+            {
+                // Delete the file from the server
+                File.Delete(filePath);
+
+                // Find and remove the file from the uploadedFilesList
+                var fileToRemove = uploadedReportFiles.FirstOrDefault(f => f.FilePath == filePath);
+                if (fileToRemove != null)
+                {
+                    uploadedFilesList.Remove(fileToRemove);
+                    //Console.WriteLine($"File '{filePath}' deleted successfully.");
+                    uploadedReportFiles = uploadedFilesList.AsQueryable();
+                    GetApplicationFilesFromDirectory();
+                }
+                else
+                {
+                    Console.WriteLine($"Warning: File '{filePath}' not found in the uploadedFilesList.");
+                }
+            }
+            else
+            {
+                Console.WriteLine($"Warning: File '{filePath}' does not exist.");
+            }
+        }
+        catch (Exception ex)
+        {
+            // Handle exceptions and log the error message
+            Console.WriteLine($"Error deleting file '{filePath}': {ex.Message}");
+        }
+    }
+
+    // Method to delete case files
+    void DeleteCaseFile(string filePath)
+    {
+        try
+        {
+            // Ensure the path is correct and file exists
+            if (File.Exists(filePath))
+            {
+                // Delete the file from the server
+                File.Delete(filePath);
+
+                // Find and remove the file from the uploadedFilesList
+                var fileToRemove = uploadedFilesList.FirstOrDefault(f => f.FilePath == filePath);
+                if (fileToRemove != null)
+                {
+                    uploadedFilesList.Remove(fileToRemove);
+                    //Console.WriteLine($"File '{filePath}' deleted successfully.");
+                    uploadedCaseFiles = uploadedFilesList.AsQueryable();
+                    GetApplicationFilesFromDirectory();
+                }
+                else
+                {
+                    Console.WriteLine($"Warning: File '{filePath}' not found in the uploadedFilesList.");
+                }
+            }
+            else
+            {
+                Console.WriteLine($"Warning: File '{filePath}' does not exist.");
+            }
+        }
+        catch (Exception ex)
+        {
+            // Handle exceptions and log the error message
+            Console.WriteLine($"Error deleting file '{filePath}': {ex.Message}");
+        }
+    }
+
+    private string CreateWebPath(string fileName)
+    {
+        // Construct the full path to the file on the server
+        string webStorageRoot = config.GetValue<string>("WebStorageRoot") ?? throw new ArgumentNullException("WebStorageRoot not configured");
+        string quotationId = General_Static_Routines.formatText(Content.QuotationID);
+
+        return Path.Combine(webStorageRoot, quotationId, "Report", fileName);
+    }
+
+    private bool ZeroCostValue { get; set; } = false;
+    private decimal? dedicatedCosts, sharedCosts, preEngCosts, upstreamCosts, monopolyWorks, totalSelfBuildCosts, totalEskomBuildCosts;
+    private string? formattedDedicatedCosts, formattedSharedCosts, formattedPreEngCosts, formattedUpstreamCosts, formattedMonopolyWorks, formattedTotalSelfBuildCosts, formattedTotalEskomBuildCosts;
+
+    private void UpdateCosts()
+    {
+        if (ZeroCostValue)
+        {
+            dedicatedCosts = 0m; sharedCosts = 0m; preEngCosts = 0m; upstreamCosts = 0m; monopolyWorks = 0m; totalSelfBuildCosts = 0m; totalEskomBuildCosts = 0m;
+            formattedDedicatedCosts = FormatAsCurrency(dedicatedCosts.Value); formattedSharedCosts = FormatAsCurrency(sharedCosts.Value); formattedPreEngCosts = FormatAsCurrency(preEngCosts.Value); formattedUpstreamCosts = FormatAsCurrency(upstreamCosts.Value); formattedMonopolyWorks = FormatAsCurrency(monopolyWorks.Value); formattedTotalSelfBuildCosts = FormatAsCurrency(totalSelfBuildCosts.Value); formattedTotalEskomBuildCosts = FormatAsCurrency(totalEskomBuildCosts.Value);
+        }
+        else
+        {
+            dedicatedCosts = Content.DedicatedCC; sharedCosts = Content.SharedCC; preEngCosts = Content.PreEngCost; upstreamCosts = Content.UpstreamCosts; monopolyWorks = Content.MonopolyWorks; totalSelfBuildCosts = Content.TotalSelfBuildCost; totalEskomBuildCosts = Content.TxCapitalCost;
+            formattedDedicatedCosts = FormatAsCurrency(dedicatedCosts ?? 0); formattedSharedCosts = FormatAsCurrency(sharedCosts ?? 0); formattedPreEngCosts = FormatAsCurrency(preEngCosts ?? 0); formattedUpstreamCosts = FormatAsCurrency(upstreamCosts ?? 0); formattedMonopolyWorks = FormatAsCurrency(monopolyWorks ?? 0); formattedTotalSelfBuildCosts = FormatAsCurrency(totalSelfBuildCosts ?? 0); formattedTotalEskomBuildCosts = FormatAsCurrency(totalEskomBuildCosts ?? 0);
+        }
+    }
+
+    private void CalculateTotals()
+    {
+        totalSelfBuildCosts = monopolyWorks + preEngCosts;
+
+        totalEskomBuildCosts = dedicatedCosts + sharedCosts + upstreamCosts + preEngCosts;
+        // if (ZeroCostValue)
+        // {
+        //     dedicatedCosts = 0m; sharedCosts = 0m; preEngCosts = 0m; upstreamCosts = 0m; monopolyWorks = 0m; totalSelfBuildCosts = 0m; totalEskomBuildCosts = 0m;
+        //     formattedDedicatedCosts = FormatAsCurrency(dedicatedCosts.Value); formattedSharedCosts = FormatAsCurrency(sharedCosts.Value); formattedPreEngCosts = FormatAsCurrency(preEngCosts.Value); formattedUpstreamCosts = FormatAsCurrency(upstreamCosts.Value); formattedMonopolyWorks = FormatAsCurrency(monopolyWorks.Value); formattedTotalSelfBuildCosts = FormatAsCurrency(totalSelfBuildCosts.Value); formattedTotalEskomBuildCosts = FormatAsCurrency(totalEskomBuildCosts.Value);
+        // }
+        // else
+        // {
+        //     dedicatedCosts = Content.DedicatedCC; sharedCosts = Content.SharedCC; preEngCosts = Content.PreEngCost; upstreamCosts = Content.UpstreamCosts; monopolyWorks = Content.MonopolyWorks; totalSelfBuildCosts = Content.TotalSelfBuildCost; totalEskomBuildCosts = Content.TxCapitalCost;
+        //     formattedDedicatedCosts = FormatAsCurrency(dedicatedCosts ?? 0); formattedSharedCosts = FormatAsCurrency(sharedCosts ?? 0); formattedPreEngCosts = FormatAsCurrency(preEngCosts ?? 0); formattedUpstreamCosts = FormatAsCurrency(upstreamCosts ?? 0); formattedMonopolyWorks = FormatAsCurrency(monopolyWorks ?? 0); formattedTotalSelfBuildCosts = FormatAsCurrency(totalSelfBuildCosts ?? 0); formattedTotalEskomBuildCosts = FormatAsCurrency(totalEskomBuildCosts ?? 0);
+        // }
+    }
+
+    private void ZeroCostValueChanged(ChangeEventArgs e)
+    {
+        if (ZeroCostValue == true)
+        {
+            ZeroCostValue = false;
+            UpdateCosts();
+        }
+        else
+        {
+            ZeroCostValue = true;
+            UpdateCosts();
+        }
+
+    }
+
+    private string FormatAsCurrency(decimal value)
+    {
+        return value.ToString("C2", CultureInfo.CreateSpecificCulture("en-ZA"));
+    }
+
+    private void OnDedicatedCostsChanged(ChangeEventArgs e)
+    {
+        string input = e.Value.ToString();
+        if (decimal.TryParse(input, NumberStyles.Currency, CultureInfo.CreateSpecificCulture("en-ZA"), out var parsedValue))
+        {
+            dedicatedCosts = Math.Round(parsedValue, 0); // Store the parsed value with 0 decimal places
+            formattedDedicatedCosts = FormatAsCurrency(dedicatedCosts.Value);
+            Content.DedicatedCC = dedicatedCosts;
+            CalculateTotals();
+            UpdateCosts();
+        }
+        else
+        {
+            // Handle invalid input
+            errorsList.Add("Invalid input for Dedicated Costs.");
+        }
+    }
+
+    private void OnSharedCostsChanged(ChangeEventArgs e)
+    {
+        string input = e.Value.ToString();
+        if (decimal.TryParse(input, NumberStyles.Currency, CultureInfo.CreateSpecificCulture("en-ZA"), out var parsedValue))
+        {
+            sharedCosts = Math.Round(parsedValue, 0); // Store the parsed value with 0 decimal places
+            formattedSharedCosts = FormatAsCurrency(sharedCosts.Value);
+            Content.SharedCC = sharedCosts;
+            CalculateTotals();
+            UpdateCosts();
+        }
+        else
+        {
+            // Handle invalid input
+            errorsList.Add("Invalid input for Shared Costs.");
+        }
+    }
+
+    private void OnPreEngCostsChanged(ChangeEventArgs e)
+    {
+        string input = e.Value.ToString();
+        if (decimal.TryParse(input, NumberStyles.Currency, CultureInfo.CreateSpecificCulture("en-ZA"), out var parsedValue))
+        {
+            preEngCosts = Math.Round(parsedValue, 0); // Store the parsed value with 0 decimal places
+            formattedPreEngCosts = FormatAsCurrency(preEngCosts.Value);
+            Content.PreEngCost = preEngCosts;
+            CalculateTotals();
+            UpdateCosts();
+        }
+        else
+        {
+            // Handle invalid input
+            errorsList.Add("Invalid input for Pre Engineering Costs.");
+        }
+    }
+
+    private void OnUpstreamCostsChanged(ChangeEventArgs e)
+    {
+        string input = e.Value.ToString();
+        if (decimal.TryParse(input, NumberStyles.Currency, CultureInfo.CreateSpecificCulture("en-ZA"), out var parsedValue))
+        {
+            upstreamCosts = Math.Round(parsedValue, 0); // Store the parsed value with 0 decimal places
+            formattedUpstreamCosts = FormatAsCurrency(upstreamCosts.Value);
+            Content.UpstreamCosts = upstreamCosts;
+            CalculateTotals();
+            UpdateCosts();
+        }
+        else
+        {
+            // Handle invalid input
+            errorsList.Add("Invalid input for Upstream Costs.");
+        }
+    }
+
+    private void OnMonopolyWorksChanged(ChangeEventArgs e)
+    {
+        string input = e.Value.ToString();
+        if (decimal.TryParse(input, NumberStyles.Currency, CultureInfo.CreateSpecificCulture("en-ZA"), out var parsedValue))
+        {
+            monopolyWorks = Math.Round(parsedValue, 0); // Store the parsed value with 0 decimal places
+            formattedMonopolyWorks = FormatAsCurrency(monopolyWorks.Value);
+            Content.MonopolyWorks = monopolyWorks;
+            CalculateTotals();
+            UpdateCosts();
+        }
+        else
+        {
+            // Handle invalid input
+            errorsList.Add("Invalid input for Monopoly Works.");
+        }
+    }
+
+    private void OnSelfBuildChanged(ChangeEventArgs e)
+    {
+        string input = e.Value.ToString();
+        if (decimal.TryParse(input, NumberStyles.Currency, CultureInfo.CreateSpecificCulture("en-ZA"), out var parsedValue))
+        {
+            totalSelfBuildCosts = Math.Round(parsedValue, 0); // Store the parsed value with 0 decimal places
+            formattedTotalSelfBuildCosts = FormatAsCurrency(totalSelfBuildCosts.Value);
+            Content.TotalSelfBuildCost = totalSelfBuildCosts;
+        }
+        else
+        {
+            // Handle invalid input
+            errorsList.Add("Invalid input for Total Self Build Costs.");
+        }
+    }
+
+    private void OnEskomBuildChanged(ChangeEventArgs e)
+    {
+        string input = e.Value.ToString();
+        if (decimal.TryParse(input, NumberStyles.Currency, CultureInfo.CreateSpecificCulture("en-ZA"), out var parsedValue))
+        {
+            totalEskomBuildCosts = Math.Round(parsedValue, 0); // Store the parsed value with 0 decimal places
+            formattedTotalEskomBuildCosts = FormatAsCurrency(totalEskomBuildCosts.Value);
+            Content.TxCapitalCost = totalEskomBuildCosts;
+        }
+        else
+        {
+            // Handle invalid input
+            errorsList.Add("Invalid input for Total Eskom Build Costs.");
+        }
+    }
+    
+    public static string RunProjMilestone(string quotationID, string year, string grid)
+    {
+        var psi = new ProcessStartInfo();
+
+        psi.UseShellExecute = false;
+        psi.CreateNoWindow = true;
+        psi.RedirectStandardOutput = true;
+        psi.RedirectStandardError = true;
+
+        //psi.FileName = @"C:\Program Files (x86)\Microsoft Visual Studio\Shared\Python37_64\python.exe";
+        psi.FileName = @"C:\Users\SimamaMF\AppData\Local\anaconda3\envs\myenv\python.exe";
+
+        //string script = @"C:\inetpub\wwwroot\CustomerConnectionsQA\App_Code\proj_milestone.py";
+        string script = @"C:\Users\SimamaMF\source\repos\CustomerConnections\CustomerConnections\Models\proj_milestone.py";
+
+        psi.Arguments = $"\"{script}\" \"{quotationID}\" \"{year}\" \"{grid}\" ";
+
+        string errors = "";
+
+        using (var process = Process.Start(psi))
+        {
+            errors = process.StandardError.ReadToEnd();
+        }
+
+        return errors;
+    }
+}

@@ -1,0 +1,424 @@
+﻿@using System.ComponentModel.DataAnnotations
+@implements IDialogContentComponent<AcceptDialog.AcceptContent>
+@inject ISqlDataAccess sql
+@inject IDbContextFactory<DataContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IDialogService DialogService
+@inject EmailService emailService
+@inject IConfiguration config
+
+<!-- Header -->
+<FluentDialogHeader ShowDismiss="true">
+    <FluentStack VerticalAlignment="VerticalAlignment.Center">
+        <FluentIcon Value="@(new Icons.Regular.Size24.WindowApps())" />
+        <FluentLabel Typo="Typography.Subject">
+            @Dialog.Instance.Parameters.Title
+        </FluentLabel>
+    </FluentStack>
+</FluentDialogHeader>
+
+<!-- Body -->
+<FluentDialogBody>
+    <EditForm EditContext="@_editContext" FormName="accept_form">
+        <DataAnnotationsValidator />
+        <FluentStack Id="pnlAccept" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentLabel Style="margin-bottom: 16px;">
+                <h4>Submit Project Acceptance</h4>
+            </FluentLabel>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%;">
+                <div>
+                    <FluentTextField Name="quotation_id"
+                                     @bind-Value="@Content.QuotationID"
+                                     Label="Quotation ID"
+                                     Disabled="true"
+                                     Style="width:150px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="project_name"
+                                     @bind-Value="@Content.ProjectName"
+                                     Label="Project Name"
+                                     Disabled="true"
+                                     Style="width:350px;" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentDatePicker Name="txtAcceptedDate" DisabledDateFunc="@DisabledDate" Disabled="@DisableAcceptance" @bind-Value="@Content.AcceptedDate" Label="Accepted Date" Required Style="width:200px;" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%">
+                <div style="width:100%;">
+                    <FluentCard MinimalStyle="true">
+                        <FluentLabel Typo="Typography.H6">Quotation Acceptance</FluentLabel>
+                        <div style="width:100%;">
+                            <FluentInputFile @ref="@myFileByStream"
+                                             AnchorId="MyUploadStream"
+                                             DragDropZoneVisible="false"
+                                             Mode="InputFileMode.Stream"
+                                             Multiple="false"
+                                             MaximumFileSize="@(20 * 1024 * 1024)"
+                                             Accept=".pdf"
+                                             OnFileUploaded="@OnFileUploadedAsync"
+                                             OnCompleted="@OnCompleted" />
+
+                            <FluentProgress Min="0" Max="100" Value="@progressPercent" Visible="@(progressPercent > 0)" />
+                            <FluentLabel Alignment="HorizontalAlignment.Center">
+                                @progressTitle
+                            </FluentLabel>
+                        </div>
+                        <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                            <div>
+                                @if (uploadedFiles != null && uploadedFiles.Any())
+                                {
+                                    <FluentLabel Typo="Typography.Body">File Name: @uploadedFiles.First().FileName.ToString(), File Size: @uploadedFiles.First().FileSize.ToString()</FluentLabel>
+                                }
+                                else
+                                {
+                                    <FluentLabel Typo="Typography.Body">No file uploaded.</FluentLabel>
+                                }
+                            </div>
+                            <FluentSpacer />
+                            <div>
+                                <FluentButton Appearance="Appearance.Accent" Id="MyUploadStream" Disabled="@(uploading)">
+                                    Choose file
+                                </FluentButton>
+                            </div>
+                        </FluentStack>
+                    </FluentCard>
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%">
+                <div>
+                    <div style="color: var(--error);">
+                        <FluentValidationSummary />
+                    </div>
+                </div>
+            </FluentStack>        
+        </FluentStack>
+    </EditForm>
+</FluentDialogBody>
+
+<!-- Footer -->
+<FluentDialogFooter>
+    <FluentButton Appearance="Appearance.Accent"
+                  Disabled="@(!_editContext.Validate() || DisableSave)"
+                  OnClick="@SaveAsync">
+        Save
+    </FluentButton>
+    <FluentButton Appearance="Appearance.Neutral"
+                  OnClick="@CancelAsync">
+        Cancel
+    </FluentButton>
+</FluentDialogFooter>
+
+@code
+{
+    private EditContext _editContext = default!;
+    private IQueryable<string>? Planners;
+    private List<string>? planners;
+    private List<string> PlannerNames { get; set; } = new List<string>();
+    private bool DisableSave { get; set; } = false;
+    private string errors = "";
+    List<string> errorsList = new();
+    List<string> Files = new();
+
+    FluentInputFile? myFileByStream = default!;
+    int? progressPercent;
+    string? progressTitle;
+
+    HorizontalAlignment Horizontal;
+    VerticalAlignment Vertical;
+
+    bool uploading = false; // Flag to track whether files are currently being uploaded
+    bool DisableAcceptance = false;
+    public string relativePath;
+    string path;
+    string pathInd = "Y";
+    List<UploadedFile> uploadedFilesList = new List<UploadedFile>(); // List to store uploaded files
+    IQueryable<UploadedFile> uploadedFiles;
+
+    [CascadingParameter]
+    public FluentDialog Dialog { get; set; } = default!;
+
+    [Parameter]
+    public AcceptDialog.AcceptContent Content { get; set; } = default!;
+
+    private async Task LoadPlanners()
+    {
+        PlannerNames = await sql.GetPlanners(
+                "dbo.spGetPlanners",
+                "DefaultConnection",
+                null);
+    }
+
+    async Task OnFileUploadedAsync(FluentInputFileEventArgs file)
+    {
+        errorsList.Clear();
+        progressPercent = file.ProgressPercent;
+        progressTitle = file.ProgressTitle;
+        try
+        {
+            // Set uploading flag to true while files are being uploaded
+            uploading = true;
+
+            var parameters = new
+            {
+                QuotationID = Content.QuotationID
+            };
+
+            //relativePath = await sql.getRelativePath("dbo.spGetProjectFiles", "DefaultConnection", parameters);
+            string newFileName = Path.ChangeExtension(DateTime.Now.ToShortDateString().Replace("/", "") + "Acceptance" + Path.GetRandomFileName(), Path.GetExtension(file.Name));
+            //string newFileName = Path.ChangeExtension(General_Static_Routines.formatText(Content.QuotationID!), Path.GetExtension(file.Name));
+            path = Path.Combine(config.GetValue<string>("FileStorage")!, Content.QuotationID!.Replace("/", "") + "\\Acceptance", newFileName);
+
+            // Ensure the directory exists
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+
+            // Save the file
+            await using (FileStream fs = new(path, FileMode.Create))
+            {
+                await file.Stream!.CopyToAsync(fs);
+            }
+
+            Files.Add(path); // Add the file path to the list
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing Acceptance file: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+        finally
+        {
+            // Set uploading flag to false after upload is complete
+            uploading = false;
+        }
+
+        // After uploading the file, add it to the uploadedFiles list
+        uploadedFilesList.Add(new UploadedFile(file.Name, DateTime.Now, file.Size, path)
+            {
+                FileName = file.Name,
+                UploadDate = DateTime.Now,
+                FileSize = file.Size,
+                FilePath = path
+            });
+
+        Content.AccFilePath = path;
+    }
+
+    async Task OnCompleted(IEnumerable<FluentInputFileEventArgs> files)
+    {
+        progressPercent = myFileByStream!.ProgressPercent;
+        progressTitle = myFileByStream!.ProgressTitle;
+
+        try
+        {
+            uploadedFiles = uploadedFilesList.AsQueryable();
+
+            //load Files on Label
+            GetApplicationFilesFromDirectory();
+        }
+        catch (Exception ex)
+        {
+            errorsList.Add($"Error processing Acceptance file: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _editContext = new EditContext(Content);
+        GetApplicationFilesFromDirectory();
+
+        if (Content.InAs == "S")
+        {
+            Content.AcceptedDate = DateTime.Now;
+            DisableAcceptance = true;
+        }else if (Content.InAs == "BS")
+        {
+            DisableAcceptance = false;
+        }
+    }
+
+    // Event handler for TxPlannerValueChanged event
+    private void OnTxPlannerValueChanged(string newValue)
+    {
+        // Update Content.TxPlanner property with the newly selected value
+        Content.TxPlanner = newValue;
+        if (!string.IsNullOrEmpty(Content.TxPlanner))
+        {
+            //disableSaveButton = false;
+        }
+        //else
+            //disableSaveButton = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        @if (Content.AcceptedDate != null)
+        {
+            errors = "";
+            //disableSaveButton = false;
+
+            string from, to, cc, subject, planner;
+
+            var parameters = new
+            {
+                PlannerName = Content.TxPlanner
+            };
+
+            planner = await sql.getStringValueFromStringInput("dbo.spGetPlannerUsername", "DefaultConnection", parameters);
+
+            var submitterParameters = new
+            {
+                quotationID = Content.QuotationID
+            };
+
+            // get submitter username to send email notification
+            to = await sql.getStringValueFromStringInput("dbo.spgetSubmitterUsernameFromQuotation", "DefaultConnection", submitterParameters) + "@eskom.co.za";
+
+            try
+            {
+                var AcceptParameters = new
+                {
+                    AcceptedDate = Content.AcceptedDate,
+                    QuotationID = Content.QuotationID
+                };
+
+                await sql.SaveData("dbo.spAcceptProject", "DefaultConnection", AcceptParameters);
+
+                string QuoteType = Content.TypeOfQuote;
+
+                if (QuoteType == "ICE")
+                {
+                    QuoteType = "Indicative Cost Estimate";
+                }
+                if (QuoteType == "Budget")
+                {
+                    QuoteType = "Budget Quotation";
+                }
+
+                #region send email to Customer, Business Support, Planner
+                try
+                {
+                    // send email notification
+                    from = "gpnoreply@eskom.co.za";
+                    to = to + ";" + planner + "@eskom.co.za";
+                    //to = "simamamf@eskom.co.za";
+                    cc = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za;MlungwAK@ntcsa.co.za";
+                    subject = "Application for " + QuoteType + " Accepted: " + Content.ProjectName + " - " + Content.QuotationID;
+                    //General_Static_Routines.SendEmail(from, to, cc, subject, "<span style='font-family:Calibri;'>Dear " + cmbPlanner.SelectedValue + ", <br /><br />You have a new request to attend to.  You are required to Register the request by <b>" + endDate.ToShortDateString() + "</b>.<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnectionsQA/Planner'>click here</a> to go to your workspace.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>");
+                    string body = "<span style='font-family:Calibri;'><b>The following request has been Accepted and will move to Budget Quotation</b><br /><br />A new Budget Quote reference number will be created for the project and it will follow the normal quotation process.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                    emailService.SendEmail(to, cc, subject, body);
+                }
+                catch (Exception ex)
+                {
+                }
+                #endregion
+            }
+            catch (Exception ee)
+            {
+                var errdialog = await DialogService.ShowErrorAsync("Error: " + ee.Message);
+                return;
+            }
+
+            //var successdialog = await DialogService.ShowSuccessAsync("Project Acceptance Submitted Successfully");
+
+            await Dialog.CloseAsync(Content);
+        }
+        else
+        {
+            errors = "Please choose Acceptance Date before Saving";
+            //disableSaveButton = true;
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        await Dialog.CancelAsync();
+    }
+
+    private bool DisabledDate(DateTime date)
+    {
+        return (date > DateTime.Today);
+    }
+
+    private void GetApplicationFilesFromDirectory()
+    {
+        string baseDirectory = config.GetValue<string>("FileStorage")!; // Get base directory from appsettings.json
+
+        string fullDirectoryPath = Path.Combine(baseDirectory, Path.Combine(Content.QuotationID!.Replace("/", "") + "\\Acceptance")); // Full path to Quotation Acceptance
+
+        if (Directory.Exists(fullDirectoryPath))
+        {
+            // You can replace the below logic with your own method to retrieve file information
+            var directory = new System.IO.DirectoryInfo(fullDirectoryPath);
+            var fileList = directory.GetFiles();
+
+            // Populate the IQueryable list with file information
+            uploadedFiles = fileList.Select(file =>
+                new UploadedFile(file.Name, file.LastWriteTime, file.Length, file.FullName)
+                    {
+                        FileName = file.Name,
+                        UploadDate = file.LastWriteTime,
+                        FileSize = file.Length,
+                        FilePath = file.FullName // Use full file path
+                    }).AsQueryable().OrderByDescending(file => file.UploadDate);
+
+            if (uploadedFiles.Count() > 0)
+                DisableSave = false; Content.AccFilePath = uploadedFiles.FirstOrDefault()!.FilePath;
+        }
+        else DisableSave = true;
+    }
+
+    public record AcceptContent
+    {
+        public int Id { get; set; } = 0;
+
+        [MinLength(3)]
+        [MaxLength(255)]
+        public string ProjectName { get; set; } = string.Empty;
+
+        [MinLength(3)]
+        [MaxLength(255)]
+        public string TxPlanner { get; set; } = string.Empty;
+
+        [MinLength(3)]
+        [MaxLength(20)]
+        public string QuotationID { get; set; } = string.Empty;
+
+        [MinLength(3)]
+        [MaxLength(20)]
+        public string TxSubstation { get; set; } = string.Empty;
+
+        [MinLength(3)]
+        [MaxLength(20)]
+        public string TypeOfQuote { get; set; } = string.Empty;
+
+        [Required]
+        public string InAs { get; set; } = string.Empty;
+
+        [Required]
+        public DateTime? AcceptedDate { get; set; } = DateTime.Today.Date;
+
+        public string AccFilePath { get; set; } = string.Empty;
+    }
+
+    public class UploadedFile
+    {
+        public UploadedFile(string filename, DateTime UploadedDate, long size, string filepath)
+        {
+            FileName = filename;
+            UploadDate = UploadedDate;
+            FilePath = filepath;
+        }
+
+        public string FileName { get; set; }
+
+        public DateTime UploadDate { get; set; }
+
+        public long FileSize { get; set; }
+
+        public string FilePath { get; set; }
+    }
+}

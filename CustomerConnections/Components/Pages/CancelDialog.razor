@@ -1,0 +1,203 @@
+﻿@using System.ComponentModel.DataAnnotations
+@using System.Diagnostics
+@implements IDialogContentComponent<CancelDialog.CancelContent>
+@inject ISqlDataAccess sql
+@inject IDbContextFactory<DataContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IDialogService DialogService
+@inject EmailService emailService
+@inject IConfiguration config
+@rendermode InteractiveServer
+
+<!-- Header -->
+<FluentDialogHeader ShowDismiss="true">
+    <FluentStack VerticalAlignment="VerticalAlignment.Center">
+        <FluentIcon Value="@(new Icons.Regular.Size24.WindowApps())" />
+        <FluentLabel Typo="Typography.Subject">
+            @Dialog.Instance.Parameters.Title
+        </FluentLabel>
+    </FluentStack>
+</FluentDialogHeader>
+
+<!-- Body -->
+<FluentDialogBody>
+    <EditForm EditContext="@_editContext" FormName="cancel_form">
+        <DataAnnotationsValidator />
+        <FluentStack Id="pnlCancel" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentLabel Style="margin-bottom: 16px;">
+                <h4>Fill in all required details</h4>
+            </FluentLabel>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%;">
+                <div>
+                    <FluentTextField Name="quotation_id"
+                                     @bind-Value="@Content.QuotationID"
+                                     Label="Quotation ID"
+                                     Disabled="true"
+                                     Style="width:200px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="project_name"
+                                     @bind-Value="@Content.ProjectName"
+                                     Label="Project Name"
+                                     Style="width:300px;" />
+                </div>
+            </FluentStack>
+            @* <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentDatePicker Name="txtRegisterDate" @bind-Value="@Content.RegisterDate" Label="Registered Date" Style="width:250px;" Disabled="true" />
+                </div>
+                <FluentSpacer />
+                <div>
+                </div>
+            </FluentStack> *@
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentTextArea Name="txtCancelReason" Label="Cancellation Reason" Rows="6" Cols="50" @bind-Value="@Content.CancellationReason" Required />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <div style="color: var(--error);">
+                        <FluentValidationSummary />
+                    </div>
+                </div>
+            </FluentStack>        
+        </FluentStack>
+    </EditForm>
+</FluentDialogBody>
+
+<!-- Footer -->
+<FluentDialogFooter>
+    <FluentButton Appearance="Appearance.Accent"
+                  Disabled="@(!_editContext.Validate())"
+                  OnClick="@SaveAsync">
+        Save
+    </FluentButton>
+    <FluentButton Appearance="Appearance.Neutral"
+                  OnClick="@CancelAsync">
+        Cancel
+    </FluentButton>
+</FluentDialogFooter>
+
+@code
+{
+    private EditContext _editContext = default!;
+    private string errors = "";
+    public string to = "";
+    public string plannerUsername = "";
+
+    HorizontalAlignment Horizontal;
+    VerticalAlignment Vertical;
+
+    [CascadingParameter]
+    public FluentDialog Dialog { get; set; } = default!;
+
+    [Parameter]
+    public CancelDialog.CancelContent Content { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _editContext = new EditContext(Content);
+    }
+
+    private async Task SaveAsync()
+    {
+        string cc, subject;
+        
+
+        var parameters = new
+        {
+            PlannerName = Content.TxPlanner
+        };
+
+        plannerUsername = await sql.getStringValueFromStringInput("dbo.spGetPlannerUsername", "DefaultConnection", parameters);
+
+        try
+        {
+            if (Content.RegisterDate == Convert.ToDateTime("0001/01/01"))
+            {
+                Content.RegisterDate = Convert.ToDateTime("9999/01/01");
+                Content.ExpectedIssueDate = Convert.ToDateTime("9999/01/01");
+                var CancelParameters = new
+                {
+                    ExpectedIssueDate = Content.ExpectedIssueDate,
+                    RegDate = Content.RegisterDate,
+                    IssuedDate = Content.IssuedDate,
+                    AcceptedDate = Content.AcceptedDate,
+                    PlannerComments = Content.CancellationReason,
+                    QuotationID = Content.QuotationID
+                };
+
+                await sql.SaveData("dbo.spCancelAllocatedProject", "DefaultConnection", CancelParameters);
+            }
+            else
+            {
+                var CancelParameters = new
+                {
+                    IssuedDate = Content.IssuedDate,
+                    AcceptedDate = Content.AcceptedDate,
+                    PlannerComments = Content.CancellationReason,
+                    QuotationID = Content.QuotationID
+                };
+
+                await sql.SaveData("dbo.spCancelRegisteredProject", "DefaultConnection", CancelParameters);
+            }
+
+            // send email notification to Submitter and copy Planner
+            var submitterParameters = new
+            {
+                quotationID = Content.QuotationID
+            };
+
+            // send email notification to Submitter
+            to = await sql.getStringValueFromStringInput("dbo.spgetSubmitterUsernameFromQuotation", "DefaultConnection", submitterParameters) + "@eskom.co.za";
+            //to = "simamamf@eskom.co.za";
+            cc = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za;" + plannerUsername + "@ntcsa.co.za";
+            subject = "TEST EMAIL: Project Cancellation Notification: " + Content.ProjectName + " - " + Content.QuotationID;
+            //string body = "<span style='font-family:Calibri;'><b>Application Registered by Planner</b><br /><br />Your request has been registered by " + planner + ". The expected issue date is <b>" + endDate.ToShortDateString() + "</b><br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnectionsQA/frmCapture.aspx?Id=" + lblQuotationID.Text + "&type=" + lblType.Text.ToUpper() + "&new=O&InAs=S'>click here</a> to view it.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+            string body = "<span style='font-family:Calibri;'><b>Project Cancelled by Customers & Grid Connections Team</b><br /><br />Your request has been cancelled by " + Content.UserName + ". The Reason for cancellation is:<br /><br /><b>" + Content.CancellationReason + "</b><br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za:8090/quotation-form/" + Content.QuotationID + "?inAs=S&type=" + Content.TypeOfQuote.ToUpper() + "'>click here</a> to view it.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+            emailService.SendEmail(to, cc, subject, body);
+
+            var successdialog = await DialogService.ShowSuccessAsync("Project Cancelled Successfully");
+
+            await Dialog.CloseAsync(Content);
+        }
+        catch (Exception ee)
+        {
+            var errdialog = await DialogService.ShowErrorAsync("Error: " + ee.Message);
+            return;
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        await Dialog.CancelAsync();
+    }
+
+    public record CancelContent
+    {
+        public int Id { get; set; } = 0;
+
+        public string ProjectName { get; set; } = string.Empty;
+
+        public string UserName { get; set; } = string.Empty;
+
+        public string TxPlanner { get; set; } = string.Empty;
+
+        [Required]
+        public string CancellationReason { get; set; } = string.Empty;
+
+        public string QuotationID { get; set; } = string.Empty;
+
+        public string TypeOfQuote { get; set; } = string.Empty;
+
+        public DateTime? RegisterDate { get; set; } = null;
+
+        public DateTime? ExpectedIssueDate { get; set; } = null;
+        
+        public DateTime? IssuedDate { get; set; } = null;
+
+        public DateTime? AcceptedDate { get; set; } = null;
+    }
+}

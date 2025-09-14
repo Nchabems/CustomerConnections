@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" Version="8.0.4" />
+	<PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.4" />
+	<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.4">
+	  <PrivateAssets>all</PrivateAssets>
+	  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+	</PackageReference>
+	<PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.4" />
+	<PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.4" />
+	<PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.4">
+	  <PrivateAssets>all</PrivateAssets>
+	  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+	</PackageReference>
+	<PackageReference Include="Microsoft.FluentUI.AspNetCore.Components" Version="4.*-* " />
+	<PackageReference Include="Microsoft.FluentUI.AspNetCore.Components.DataGrid.EntityFrameworkAdapter" Version="4.7.0" />
+    <PackageReference Include="Microsoft.FluentUI.AspNetCore.Components.Icons" Version="4.7.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ProjectFilesLibrary\ProjectFilesLibrary.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="wwwroot\CustomerQuotations\Customer Applications\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="wwwroot\quotation templates\Annexure A-Template.docx" />
+    <None Include="wwwroot\quotation templates\Annexure B-Template.docx" />
+    <None Include="wwwroot\quotation templates\CustomerSnapshot-Template.docx" />
+    <None Include="wwwroot\quotation templates\ICE-Gen-Template.docx" />
+    <None Include="wwwroot\quotation templates\ICE-Load-Template.docx" />
+    <None Include="wwwroot\quotation templates\ICE-Template.docx" />
+    <None Include="wwwroot\quotation templates\IRAF-Template.docx" />
+    <None Include="wwwroot\quotation templates\PCR-Template.docx" />
+    <None Include="wwwroot\quotation templates\Project Milestone-Template.docx" />
+    <None Include="wwwroot\scripts\autoquotation.py" />
+    <None Include="wwwroot\scripts\auto_pcr.py" />
+    <None Include="wwwroot\scripts\proj_milestone.py" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Update="Components\Pages\ReAllocateDialog.razor">
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,188 @@
+﻿@using System.ComponentModel.DataAnnotations
+@using System.Diagnostics
+@implements IDialogContentComponent<ReInstateDialog.ReInstateContent>
+@inject ISqlDataAccess sql
+@inject IDbContextFactory<DataContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IDialogService DialogService
+@inject EmailService emailService
+@inject IConfiguration config
+@rendermode InteractiveServer
+
+<!-- Header -->
+<FluentDialogHeader ShowDismiss="true">
+    <FluentStack VerticalAlignment="VerticalAlignment.Center">
+        <FluentIcon Value="@(new Icons.Regular.Size24.WindowApps())" />
+        <FluentLabel Typo="Typography.Subject">
+            @Dialog.Instance.Parameters.Title
+        </FluentLabel>
+    </FluentStack>
+</FluentDialogHeader>
+
+<!-- Body -->
+<FluentDialogBody>
+    <EditForm EditContext="@_editContext" FormName="ReInstate_form">
+        <DataAnnotationsValidator />
+        <FluentStack Id="pnlReInstate" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentLabel Style="margin-bottom: 16px;">
+                <h4>Fill in all required details</h4>
+            </FluentLabel>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%;">
+                <div>
+                    <FluentTextField Name="quotation_id"
+                                     @bind-Value="@Content.QuotationID"
+                                     Label="Quotation ID"
+                                     Disabled="true"
+                                     Style="width:200px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="project_name"
+                                     @bind-Value="@Content.ProjectName"
+                                     Label="Project Name"
+                                     Disabled
+                                     Style="width:300px;" />
+                </div>
+            </FluentStack>
+            @* <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentDatePicker Name="txtReInstateDate" @bind-Value="@Content.CustomerApplicationDate" Label="ReInstated Date" Style="width:250px;" Disabled="true" />
+                </div>
+                <FluentSpacer />
+                <div>
+                </div>
+            </FluentStack> *@
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentTextArea Name="txtComments" Label="ReInstate Reason / Comments" Rows="6" Cols="50" @bind-Value="@Content.Comments" Required />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <div style="color: var(--error);">
+                        <FluentValidationSummary />
+                    </div>
+                </div>
+            </FluentStack>        
+        </FluentStack>
+    </EditForm>
+</FluentDialogBody>
+
+<!-- Footer -->
+<FluentDialogFooter>
+    <FluentButton Appearance="Appearance.Accent"
+                  Disabled="@(!_editContext.Validate())"
+                  OnClick="@SaveAsync">
+        Save
+    </FluentButton>
+    <FluentButton Appearance="Appearance.Neutral"
+                  OnClick="@CancelAsync">
+        Cancel
+    </FluentButton>
+</FluentDialogFooter>
+
+@code
+{
+    private EditContext _editContext = default!;
+    private string errors = "";
+    public string to = "";
+    public string plannerUsername = "";
+
+    HorizontalAlignment Horizontal;
+    VerticalAlignment Vertical;
+
+    [CascadingParameter]
+    public FluentDialog Dialog { get; set; } = default!;
+
+    [Parameter]
+    public ReInstateDialog.ReInstateContent Content { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _editContext = new EditContext(Content);
+    }
+
+    private async Task SaveAsync()
+    {
+        string cc, subject;
+
+
+        var parameters = new
+        {
+            PlannerName = Content.TxPlanner
+        };
+
+        plannerUsername = await sql.getStringValueFromStringInput("dbo.spGetPlannerUsername", "DefaultConnection", parameters);
+
+        try
+        {
+            var ReInstateParameters = new
+            {
+                Comments = Content.Comments,
+                QuotationID = Content.QuotationID
+            };
+
+            await sql.SaveData("dbo.spReInstateProject", "DefaultConnection", ReInstateParameters);
+
+            // send email notification to Submitter and copy Planner
+            var submitterParameters = new
+            {
+                quotationID = Content.QuotationID
+            };
+
+            // send email notification to Submitter
+            to = await sql.getStringValueFromStringInput("dbo.spgetSubmitterUsernameFromQuotation", "DefaultConnection", submitterParameters) + "@eskom.co.za";
+            //to = "simamamf@eskom.co.za";
+            cc = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za";
+            subject = "TEST EMAIL: Project ReInstatement Request Received: " + Content.ProjectName + " - " + Content.QuotationID;
+            string body = "<span style='font-family:Calibri;'>Dear Customer, <br /><br />Your request for Re-Instatement has been successfully received.  The request should be allocated to a Planner within the next 2 days.<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnections/frmCapture.aspx?Id=" + Content.QuotationID + "&type=" + Content.TypeOfQuote.ToUpper() + "&new=O&InAs=S'>click here</a> to view it.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+            emailService.SendEmail(to, cc, subject, body);
+
+            // send email to Business Support
+            to = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za";
+            subject = "TEST EMAIL: Project ReInstatement Request: " + Content.ProjectName + " - " + Content.QuotationID;
+            body = "<span style='font-family:Calibri;'><b>Project ReInstatement Request Received</b><br /><br />You have a new request to attend to.  You are required to Allocate the request within 2 days.<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnections/Quotations'>click here</a> to go to your workspace.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+            emailService.SendEmail(to, cc, subject, body);
+            
+            var successdialog = await DialogService.ShowSuccessAsync("Project ReInstate Request Submitted Successfully");
+
+            await Dialog.CloseAsync(Content);
+        }
+        catch (Exception ee)
+        {
+            var errdialog = await DialogService.ShowErrorAsync("Error: " + ee.Message);
+            return;
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        await Dialog.CancelAsync();
+    }
+
+    public record ReInstateContent
+    {
+        public int Id { get; set; } = 0;
+
+        public string ProjectName { get; set; } = string.Empty;
+
+        public string TxPlanner { get; set; } = string.Empty;
+
+        public string Substation { get; set; } = string.Empty;
+
+        [Required]
+        public string Comments { get; set; } = string.Empty;
+
+        public string QuotationID { get; set; } = string.Empty;
+
+        public string TypeOfQuote { get; set; } = string.Empty;
+
+        public DateTime? CustomerApplicationDate { get; set; } = null;
+
+        public DateTime? ExpectedIssueDate { get; set; } = null;
+        
+        public DateTime? IssuedDate { get; set; } = null;
+
+        public DateTime? AcceptedDate { get; set; } = null;
+    }
+}

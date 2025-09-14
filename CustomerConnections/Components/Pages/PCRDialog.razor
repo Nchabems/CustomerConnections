@@ -1,0 +1,257 @@
+﻿@using System.ComponentModel.DataAnnotations
+@using System.Diagnostics
+@implements IDialogContentComponent<PCRDialog.PCRContent>
+@inject ISqlDataAccess sql
+@inject IDbContextFactory<DataContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IDialogService DialogService
+@inject EmailService emailService
+@inject IConfiguration config
+@rendermode InteractiveServer
+
+<!-- Header -->
+<FluentDialogHeader ShowDismiss="true">
+    <FluentStack VerticalAlignment="VerticalAlignment.Center">
+        <FluentIcon Value="@(new Icons.Regular.Size24.WindowApps())" />
+        <FluentLabel Typo="Typography.Subject">
+            @Dialog.Instance.Parameters.Title
+        </FluentLabel>
+    </FluentStack>
+</FluentDialogHeader>
+
+<!-- Body -->
+<FluentDialogBody>
+    <EditForm EditContext="@_editContext" FormName="pcr_form">
+        <DataAnnotationsValidator />
+        <FluentStack Id="pnlPCR" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentLabel Style="margin-bottom: 16px;">
+                <h4>Fill in all required details</h4>
+            </FluentLabel>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%;">
+                <div>
+                    <FluentTextField Name="quotation_id"
+                                     @bind-Value="@Content.QuotationID"
+                                     Label="Quotation ID"
+                                     Disabled="true"
+                                     Style="width:350px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="project_name"
+                                     @bind-Value="@Content.ProjectName"
+                                     Label="Project Name"
+                                     Style="width:350px;" Required />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentTextArea Name="txtScheme" @bind-Value="@Content.Scheme" Required Label="Details of the Scheme / Project" Rows="6" Cols="50" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextArea Name="txtUpstream" @bind-Value="@Content.Upstream" Required Label="Upstream Scope of Work" Rows="6" Cols="50" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentTextArea Name="txtShared" @bind-Value="@Content.Shared" Required Label="Shared Scope of Work" Rows="6" Cols="50" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextArea Name="txtDedicated" @bind-Value="@Content.Dedicated" Required Label="Dedicated Scope of Work" Rows="6" Cols="50" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <div style="color: var(--error);">
+                        <FluentValidationSummary />
+                    </div>
+                </div>
+                <div>
+                    @if (string.IsNullOrWhiteSpace(PCRWarning) == false)
+                    {
+                        <FluentMessageBar Title="Warning:" Intent="@MessageIntent.Warning">
+                            @PCRWarning
+                        </FluentMessageBar>
+                    }
+                </div>
+            </FluentStack>        
+        </FluentStack>
+    </EditForm>
+</FluentDialogBody>
+
+<!-- Footer -->
+<FluentDialogFooter>
+    <FluentButton Appearance="Appearance.Accent"
+                  Disabled="@(!_editContext.Validate() || DisableSave)"
+                  OnClick="@SaveAsync">
+        Save
+    </FluentButton>
+    <FluentButton Appearance="Appearance.Neutral"
+                  Disabled="@(!DisableSave)"
+                  OnClick="@CancelAsync">
+        Cancel
+    </FluentButton>
+</FluentDialogFooter>
+
+@code
+{
+    private EditContext _editContext = default!;
+    private string errors = "";
+    private string PCRWarning = "";
+    public string to = "";
+    int? progressPercent;
+    string? progressTitle;
+
+    HorizontalAlignment Horizontal;
+    VerticalAlignment Vertical;
+
+    [CascadingParameter]
+    public FluentDialog Dialog { get; set; } = default!;
+
+    [Parameter]
+    public PCRDialog.PCRContent Content { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _editContext = new EditContext(Content);
+    }
+
+    private bool DisableSave { get; set; } = false;
+    private async Task SaveAsync()
+    {
+        PCRWarning = "Please wait while the PCR document is Generated...";
+        DisableSave = true;
+        string cc, subject;
+
+        var parameters = new
+        {
+            PlannerName = Content.TxPlanner
+        };
+
+        to = await sql.getStringValueFromStringInput("dbo.spGetPlannerUsername", "DefaultConnection", parameters);
+
+        try
+        {
+            var ProjectParameters = new
+            {
+                ProjectDetails = Content.Scheme,
+                UpstreamScope = Content.Upstream,
+                DedicatedScope = Content.Dedicated,
+                SharedScope = Content.Shared,
+                QuotationID = Content.QuotationID
+            };
+
+            await sql.SaveData("dbo.spUpdateProjectScope", "DefaultConnection", ProjectParameters);
+
+            #region create milestone sheet, save on the server, then send email with download link
+            // if (Directory.Exists("C:\\inetpub\\wwwroot\\CustomerConnections\\CustomerQuotations\\" + DateTime.Now.Year.ToString() + "\\" + grid + "\\" + General_Static_Routines.formatText(Request.QueryString.Get("id").ToString()) + "\\CompletedTemplates\\") == false)
+            //     Directory.CreateDirectory("C:\\inetpub\\wwwroot\\CustomerConnections\\CustomerQuotations\\" + DateTime.Now.Year.ToString() + "\\" + grid + "\\" + General_Static_Routines.formatText(Request.QueryString.Get("id").ToString()) + "\\CompletedTemplates\\");
+            if (Directory.Exists(Path.Combine(config.GetValue<string>("FileStorage")!, General_Static_Routines.formatText(Content.QuotationID) + "\\PCR\\")) == false)
+                Directory.CreateDirectory(Path.Combine(config.GetValue<string>("FileStorage")!, General_Static_Routines.formatText(Content.QuotationID) + "\\PCR\\"));
+
+            errors = RunAutoPCR(Content.QuotationID, DateTime.Now.Year.ToString(), Content.Grid);
+
+            if (errors == "")
+            {
+                // send email notification with download link to Planner
+                to = to + "@ntcsa.co.za";
+                //to = "simamamf@eskom.co.za";
+                cc = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za";
+                subject = "TEST EMAIL: PCR Form: " + Content.ProjectName + " - " + Content.QuotationID;
+                //General_Static_Routines.SendEmail(from, to, cc, subject, "<span style='font-family:Calibri;'>Dear " + planner + ", <br /><br />Your project has been registered as follows:<br /><br />-Project Name: " + txtProjectName.Text + "<br />-Tx Customer Name: " + txtCustomerName.Text + "<br />-Planner: " + planner + "<br />-Chief Engineer: " + cmbChiefEngineer.SelectedValue + "<br />- Grid: " + cmbGrid.SelectedValue + "<br /> -Type: " + lblType.Text.ToUpper() + "<br />-Category: " + cmbCostCat.SelectedValue + "<br />-Report Number: " + txtReportNumber.Text + "<br />-Registration Date: " + txtRegDate.Text + "<br /><br /> You are required to Issue the request to the customer by <b>" + endDate.ToShortDateString() + "</b>.<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnectionsQA/CustomerQuotations/" + DateTime.Now.Year.ToString() + "/" + cmbGrid.SelectedValue + "/" + General_Static_Routines.formatText(lblQuotationID.Text) + "/Milestone/Project Milestone-" + txtProjectName.Text + ".docx'>click here</a> to download the <b>Project Milestone Sheet</b>.<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnectionsQA/Planner'>click here</a> to go to your workspace.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>");
+                string body = "<span style='font-family:Calibri;'>Please <a href='http://mp2vmsd212.elec.eskom.co.za:8090/CustomerQuotations/" + General_Static_Routines.formatText(Content.QuotationID) + "/PCR/PRC-" + Content.ProjectName + ".docx'>click here</a> to download the <b>PCR Form</b>.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                emailService.SendEmail(to, cc, subject, body);
+
+                var PCRParameters = new
+                {
+                    QuotationID = Content.QuotationID
+                };
+
+                await sql.SaveData("dbo.spUpdatePCRDate", "DefaultConnection", PCRParameters);
+
+                PCRWarning = "";
+
+                var successdialog = await DialogService.ShowSuccessAsync("PCR Generated Successfully");
+
+                await Dialog.CloseAsync(Content);
+            }
+            else
+            {
+                var errdialog = await DialogService.ShowErrorAsync("Error: " + errors);
+                return;
+            }
+
+            #endregion
+        }
+        catch (Exception ee)
+        {
+            var errdialog = await DialogService.ShowErrorAsync("Error: " + ee.Message);
+            return;
+        }
+        finally
+        {
+            DisableSave = false; // Ensure the flag is reset in case of error
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        await Dialog.CancelAsync();
+    }
+
+    public record PCRContent
+    {
+        public int Id { get; set; } = 0;
+
+        [Required]
+        public string ProjectName { get; set; } = string.Empty;
+
+        public string TxPlanner { get; set; } = string.Empty;
+
+        public string QuotationID { get; set; } = string.Empty;
+
+        public string Grid { get; set; } = string.Empty;
+
+        public string TypeOfQuote { get; set; } = string.Empty;
+
+        [Required]
+        public string Scheme { get; set; } = string.Empty;
+
+        [Required]
+        public string Upstream { get; set; } = string.Empty;
+
+        [Required]
+        public string Shared { get; set; } = string.Empty;
+
+        [Required]
+        public string Dedicated { get; set; } = string.Empty;
+    }
+
+    public static string RunAutoPCR(string quotationID, string year, string grid)
+    {
+        var psi = new ProcessStartInfo();
+
+        psi.UseShellExecute = false;
+        psi.CreateNoWindow = true;
+        psi.RedirectStandardOutput = true;
+        psi.RedirectStandardError = true;
+
+        //psi.FileName = @"C:\Program Files (x86)\Microsoft Visual Studio\Shared\Python37_64\python.exe";
+        psi.FileName = @"C:\Program Files (x86)\Microsoft Visual Studio\Shared\Python37_64\python.exe";
+
+        //string script = @"C:\inetpub\wwwroot\CustomerConnectionsQA\App_Code\proj_milestone.py";
+        string script = @"C:\inetpub\wwwroot\test.customerconnections\wwwroot\scripts\auto_pcr.py";
+
+        psi.Arguments = $"\"{script}\" \"{quotationID}\" \"{year}\" \"{grid}\" ";
+
+        string errors = "";
+
+        using (var process = Process.Start(psi))
+        {
+            errors = process.StandardError.ReadToEnd();
+        }
+
+        return errors;
+    }
+}

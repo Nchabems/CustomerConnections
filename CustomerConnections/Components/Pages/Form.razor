@@ -1,0 +1,3150 @@
+﻿@page "/quotation-form"
+@page "/quotation-form/{*QuotationID}"
+@using Microsoft.AspNetCore.Mvc
+@inject IDbContextFactory<DataContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IDialogService DialogService
+@inject IConfiguration config
+@inherits LayoutComponentBase
+@inject ISqlDataAccess sql
+@inject NavigationManager Navigation
+@inject IConfiguration _config
+@inject EmailService emailService
+
+@rendermode InteractiveServer
+
+<h3>Transmission Network Connection ICE and BQ Application</h3>
+
+    <EditForm Model="@quotation" OnValidSubmit="@HandleValidSubmit" FormName="quotations_entry_form" novalidate >
+        <DataAnnotationsValidator />
+        <FluentStack Id="pnlRequestorDetails" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentHeader Style="width:100%;">
+                REQUESTOR DETAILS
+            </FluentHeader>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                <div>
+                    <FluentSelect name="title" Id="classification" @bind-Value="quotation.Title" TOption="string" Required Label="Title" Style="width:100px;">
+                        <FluentOption Value="">Title ...</FluentOption>
+                        <FluentOption Value="Adv">Adv</FluentOption>
+                        <FluentOption Value="Mr">Mr</FluentOption>
+                        <FluentOption Value="Ms">Ms</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.Title)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="name" @bind-Value="quotation.Name" Label="Name" Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.Name)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="surname" @bind-Value="quotation.Surname" Label="Surname" Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.Surname)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                <div>
+                    <FluentTextField Name="uniquenumber" @bind-Value="quotation.UniqueNo" Label="Unique Number" Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.UniqueNo)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="designation" @bind-Value="quotation.Designation" Label="Designation" Style="width:350px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.Designation)" />
+                </div>
+                <FluentSpacer/>
+                <div>
+                    <FluentTextField Name="email" @bind-Value="quotation.Email" Label="Email Address" Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.Email)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                <div>
+                <FluentCombobox Position="SelectPosition.Above" Height="200px" Label="GAU/Customer Services Representative" Style="width:400px;" Items=@GAUReps
+                                SelectedOption="@quotation.GAURepName" ValueChanged="@OnGAURepValueChanged">
+                    <FluentOption Value="">Select an item ...</FluentOption>
+                </FluentCombobox>
+                    <FluentValidationMessage For="@(() => quotation.GAURepName)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                <FluentTextField Name="GAURepEmail" @bind-Value="quotation.GAURepEmail" Label="GAU Rep Email" Style="width:250px;" Disabled="true" />
+                    <FluentValidationMessage For="@(() => quotation.GAURepEmail)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                <FluentCombobox Position="SelectPosition.Above" Height="200px" Label="ICE Ref (For new BQs)" Style="width:250px;" Disabled="DisableICERef" Items=@ICERefs
+                                SelectedOption="@quotation.ICERef" ValueChanged="@OnICERefValueChanged">
+                    <FluentOption Value="">Select an item ...</FluentOption>
+                </FluentCombobox>
+                    <FluentValidationMessage For="@(() => quotation.ICERef)" />
+                </div>
+            </FluentStack>
+        </FluentStack>
+
+        <FluentStack Id="pnlAppDetails" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentHeader Style="width:100%;">
+                APPLICATION DETAILS
+            </FluentHeader>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                <div>
+                    <FluentTextField Name="projectName" @bind-Value="quotation.ProjectName" Label="Preferred Name for this Project / Facility" Style="width:750px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.ProjectName)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentSelect name="physicalConnYN" @bind-Value="quotation.PhysicalConnYN" TOption="string" Required Label="Physical Connection to the Transmission System Required" Style="width:250px;">
+                        <FluentOption Value="">Y/N ...</FluentOption>
+                        <FluentOption Value="Yes">Yes</FluentOption>
+                        <FluentOption Value="No">No</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.PhysicalConnYN)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentSelect name="typeOfSuppy" @bind-Value="quotation.TypeOfSupply" TOption="string" Required Label="Type of Supply" Style="width:250px;">
+                        <FluentOption Value="">Please Make a Selection ...</FluentOption>
+                        <FluentOption Value="Feeder Bay">Feeder Bay</FluentOption>
+                        <FluentOption Value="NMD Increase or Decrease">NMD Increase or Decrease</FluentOption>
+                        <FluentOption Value="Substation">Substation</FluentOption>
+                        <FluentOption Value="Protection Upgrade">Protection Upgrade</FluentOption>
+                        <FluentOption Value="Other">Other</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.TypeOfSupply)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="otherType" @bind-Value="quotation.OtherTypeOfSupply" Label="If Other, please specify" Style="width:250px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentSelect name="serviceReq" Value="@selectedServiceReq" TOption="string" Required Label="Service Required" ValueChanged="OnServiceValueChanged" Style="width:250px;">
+                        <FluentOption Value="">Please Make a Selection ...</FluentOption>
+                        <FluentOption Value="Load">Load</FluentOption>
+                        <FluentOption Value="Generation">Generation</FluentOption>
+                        <FluentOption Value="Network Service">Network Service</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.ServiceReq)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentSelect name="OU" @bind-Value="quotation.OperatingUnit" TOption="string" Required Label="Operating Unit / Province / Cluster" Style="width:250px;">
+                        <FluentOption Value="">Please Make a Selection ...</FluentOption>
+                        <FluentOption Value="Eastern Cape">Eastern Cape</FluentOption>
+                        <FluentOption Value="Free State">Free State</FluentOption>
+                        <FluentOption Value="Gauteng">Gauteng</FluentOption>
+                        <FluentOption Value="KZN">KZN</FluentOption>
+                        <FluentOption Value="Limpopo">Limpopo</FluentOption>
+                        <FluentOption Value="Mpumalanga">Mpumalanga</FluentOption>
+                        <FluentOption Value="North West">North West</FluentOption>
+                        <FluentOption Value="Northern Cape">Northern Cape</FluentOption>
+                        <FluentOption Value="Western Cape">Western Cape</FluentOption>
+                        <FluentOption Value="Limlanga Cluster">Limlanga Cluster</FluentOption>
+                        <FluentOption Value="Central East Cluster">Central East Cluster</FluentOption>
+                        <FluentOption Value="Cape Coastal Cluster">Cape Coastal Cluster</FluentOption>
+                        <FluentOption Value="Gemma Cluster">Gemma Cluster</FluentOption>
+                        <FluentOption Value="Gauteng Cluster">Gauteng Cluster</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.OperatingUnit)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="endCustomer" @bind-Value="quotation.TxCustomerName" Label="End Customer" Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.TxCustomerName)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentDatePicker Name="applicationDate" @bind-Value="quotation.CustomerApplicationDate" Label="Date of Application" Style="width:250px;" Disabled="true" Required />
+                    <FluentValidationMessage For="@(() => quotation.CustomerApplicationDate)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                <FluentSwitch @bind-Value="Phasing" CheckedMessage="Yes" UncheckedMessage="No" Required @onchange="OnPhasingValueChanged">Is the Load or Generation Phasing?</FluentSwitch>
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentSelect name="whichSupply" @bind-SelectedValue="quotation.WhichSupply" TOption="string" Required Label="Which Supply" ValueChanged="@OnReliabilityValueChanged" Style="width:250px;">
+                        <FluentOption Value="">Please Make a Selection ...</FluentOption>
+                        <FluentOption Value="Standard">Standard (N-0)</FluentOption>
+                        <FluentOption Value="Premium">Premium (N-1)</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.WhichSupply)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                <FluentSelect name="typeOfBuild" @bind-SelectedValue="quotation.TypeOfBuild" TOption="string" ValueChanged="@OnBuildValueChanged" Required Label="Type of Build" Style="width:250px;">
+                        <FluentOption Value="">Please Make a Selection ...</FluentOption>
+                        <FluentOption Value="Eskom Build">Eskom Build</FluentOption>
+                        <FluentOption Value="Customer Build">Customer Build</FluentOption>
+                        <FluentOption Value="Both Eskom Build and Customer Build">Both Eskom Build and Customer Build</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.TypeOfBuild)" />
+                </div>
+            </FluentStack>
+        </FluentStack>
+
+        @if (ShowGeneration){
+        <FluentStack Id="pnlGeneration" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentHeader Style="width:100%;">
+                GENERATION
+            </FluentHeader>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentSelect name="rblProgramme" @bind-Value="quotation.Programme" TOption="string" Required Label="Programme" Style="width:250px;">
+                        <FluentOption Value="">Programme ...</FluentOption>
+                        <FluentOption Value="DMRE Programme">DMRE Programme</FluentOption>
+                        <FluentOption Value="Private">Private</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.Programme)" />
+                </div>
+                <FluentSpacer/>
+                <div>
+                    <FluentTextField Name="BidWindowTargeted" @bind-Value="quotation.BidWindowYN" Label="Bidding Window targeted with this application" Style="width:250px;" />
+                </div>
+                <FluentSpacer/>
+                <div>
+                    <FluentNumberField Name="FMVA" @bind-Value="quotation.MVA" Label="Fault current (MVA) contribution" HideStep=true Style="width:150px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.MVA)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentSelect name="ThirdParty" @bind-Value="quotation.WheelingYN" TOption="string" Required Label="Is wheeling to a third party envisaged?" Style="width:250px;">
+                        <FluentOption Value="">Y/N ...</FluentOption>
+                        <FluentOption Value="Yes">Yes</FluentOption>
+                        <FluentOption Value="No">No</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.WheelingYN)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentDatePicker Name="TargConDate" @bind-Value="quotation.ConnectionDate" DisabledDateFunc="DisablePastDate" Label="Target Connection Date" Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.ConnectionDate)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentSelect name="ConnPoint" @bind-Value="quotation.ConnPoint" TOption="string" Required Label="Connection point detail" Style="width:250px;">
+                        <FluentOption Value="">Please Make a Selection ...</FluentOption>
+                        <FluentOption Value="New point">New point</FluentOption>
+                        <FluentOption Value="Existing point">Existing point</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.ConnPoint)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                <div>
+                    <FluentSelect name="PrevRounds" @bind-Value="quotation.PreviousRoundsYN" TOption="string" Required Label="Has the customer submitted an application in previous Bidding Rounds?" Style="width:200px;">
+                        <FluentOption Value="">Y/N ...</FluentOption>
+                        <FluentOption Value="Yes">Yes</FluentOption>
+                        <FluentOption Value="No">No</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.PreviousRoundsYN)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="BidWindow" @bind-Value="quotation.PreviousRounds" Label="If yes specify Bid Window and ICE reference no" Style="width:250px;" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                <div>
+                    <FluentSelect name="Construction" TOption="string" Required @bind-Value="@quotation.ConstructionOfAssets" Label="Provide preference in terms of construction of assets" Style="width:350px;">
+                        <FluentOption Value="">Please Make a Selection ...</FluentOption>
+                        <FluentOption Value="Eskom to construct assets">Eskom to construct assets</FluentOption>
+                        <FluentOption Value="Negotiated self-build project transferring assets to Eskom">Negotiated self-build project transferring assets to Eskom</FluentOption>
+                        <FluentOption Value="Negotiated self-build of dedicated assets">Negotiated self-build of dedicated assets</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.ConstructionOfAssets)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentSelect name="Reliability" @bind-Value="quotation.ConnReliability" TOption="string" Required Label="Provide the required reliability of the connection" Style="width:200px;">
+                        <FluentOption Value="">Reliability ...</FluentOption>
+                        <FluentOption Value="N">N</FluentOption>
+                        <FluentOption Value="N-1">N-1</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.ConnReliability)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentCombobox Position="SelectPosition.Above" Height="200px" Label="Nearest Tx Substation" Style="width:200px;" Required Items=@ComboBoxItems
+                                    SelectedOption="@quotation.TxSubstation" ValueChanged="@OnTxSubstationValueChanged">
+                        <FluentOption Value="">Select an item ...</FluentOption>
+                    </FluentCombobox>
+
+                    <FluentValidationMessage For="@(() => quotation.TxSubstation)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                <div style="text-align:right;">
+                    <FluentLabel Style="width:150px;" Typo="Typography.Subject">Indicate coordinates for on-site grid electrical connection:</FluentLabel>
+                </div>
+                <FluentSpacer />
+                <div style="text-align:left;">
+                    <FluentStack Orientation="Orientation.Vertical" Width="380px">
+                        <div>
+                            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                                <div>
+                                    <FluentLabel Typo="Typography.Subject" Style="width:80px;">Latitude:</FluentLabel>
+                                </div>
+                                <FluentSpacer/>
+                                <div>
+                                    <FluentNumberField @bind-Value=SDeg Name="SDeg" Label="S (-)" HideStep=true Style="width:80px;" MaxLength="3" Required></FluentNumberField>
+                                </div>
+                                <FluentSpacer/>
+                                <div>
+                                    <FluentNumberField @bind-Value=SMin Name="SMin" Label="&#176;" HideStep=true Style="width:80px;" MaxLength="3" Required></FluentNumberField>
+                                </div>
+                                <FluentSpacer/>
+                                <div>
+                                    <FluentNumberField @bind-Value=SSec Name="SSec" Label="'" HideStep=true Style="width:80px;" Required></FluentNumberField>
+                                </div>
+                            </FluentStack>
+                        </div>
+                        <FluentSpacer/>
+                        <div>
+                            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                                <div>
+                                    <FluentLabel Typo="Typography.Subject" Style="width:80px;">Longitude:</FluentLabel>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=EDeg Name="EDeg" Label="E" HideStep=true Style="width:80px;" MaxLength="2" Required></FluentNumberField>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=EMin Name="EMin" Label="&#176;" HideStep=true Style="width:80px;" MaxLength="2" Required></FluentNumberField>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=ESec Name="ESec" Label="'" HideStep=true Style="width:80px;" Required></FluentNumberField>
+                                </div>
+                            </FluentStack>
+                        </div>
+                    </FluentStack>
+                </div>
+                <FluentSpacer />
+                <div></div>
+            </FluentStack>
+            <FluentLabel Typo="Typography.Body" Style="color: #FF0000;">Note: Notwithstanding the customer’s reliability requirements, transmission will apply the reliability criteria as stipulated in the SAGC for competitive bidding programmes</FluentLabel>
+            <FluentLabel Typo="Typography.H4">Technology Type and Size</FluentLabel>
+            <FluentStack Orientation="Orientation.Vertical" Width="50%">
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Header">Technology</FluentLabel>
+                    </div>
+                    <FluentSpacer/>
+                    <div>
+                        <FluentLabel Typo="Typography.Header">Maximum exporting capacity ( MW)</FluentLabel>
+                    </div>
+                </FluentStack>
+                <FluentSpacer/>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Body">Wind:</FluentLabel>
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentNumberField Name="Wind" @bind-Value="quotation.Wind" HideStep=true Style="width:100px;" Required />
+                        <FluentValidationMessage For="@(() => quotation.Wind)" />
+                    </div>
+                </FluentStack>
+                <FluentSpacer/>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Body">CSP trough:</FluentLabel>
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentNumberField Name="CSPTrough" @bind-Value="quotation.CSPTrough" HideStep=true Style="width:100px;" Required />
+                        <FluentValidationMessage For="@(() => quotation.CSPTrough)" />
+                    </div>
+                </FluentStack>
+                <FluentSpacer />
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Body">CSP tower:</FluentLabel>
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentNumberField Name="CSPTower" @bind-Value="quotation.CSPTower" HideStep=true Style="width:100px;" Required />
+                        <FluentValidationMessage For="@(() => quotation.CSPTower)" />
+                    </div>
+                </FluentStack>
+                <FluentSpacer />
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Body">PV:</FluentLabel>
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentNumberField Name="PV" @bind-Value="quotation.PV" HideStep=true Style="width:100px;" Required />
+                        <FluentValidationMessage For="@(() => quotation.PV)" />
+                    </div>
+                </FluentStack>
+                <FluentSpacer/>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Body">Concentrating PV:</FluentLabel>
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentNumberField Name="ConcentratingPV" @bind-Value="quotation.ConcentratingPV" HideStep=true Style="width:100px;" Required />
+                        <FluentValidationMessage For="@(() => quotation.ConcentratingPV)" />
+                    </div>
+                </FluentStack>
+                <FluentSpacer/>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Body">Landfill:</FluentLabel>
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentNumberField Name="Landfill" @bind-Value="quotation.Landfill" HideStep=true Style="width:100px;" Required />
+                        <FluentValidationMessage For="@(() => quotation.Landfill)" />
+                    </div>
+                </FluentStack>
+                <FluentSpacer />
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Body">Biomass:</FluentLabel>
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentNumberField Name="Biomass" @bind-Value="quotation.Biomass" HideStep=true Style="width:100px;" Required />
+                        <FluentValidationMessage For="@(() => quotation.Biomass)" />
+                    </div>
+                </FluentStack>
+                <FluentSpacer/>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Body">Biogas:</FluentLabel>
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentNumberField Name="Biogas" @bind-Value="quotation.Biogas" HideStep=true Style="width:100px;" Required />
+                        <FluentValidationMessage For="@(() => quotation.Biogas)" />
+                    </div>
+                </FluentStack>
+                <FluentSpacer/>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Body">Hydro or small Hydro:</FluentLabel>
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentNumberField Name="Hydro" @bind-Value="quotation.Hydro" HideStep=true Style="width:100px;" Required />
+                        <FluentValidationMessage For="@(() => quotation.Hydro)" />
+                    </div>
+                </FluentStack>
+                <FluentSpacer/>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Body">Coal:</FluentLabel>
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentNumberField Name="Coal" @bind-Value="quotation.Coal" HideStep=true Style="width:100px;" Required />
+                        <FluentValidationMessage For="@(() => quotation.Coal)" />
+                    </div>
+                </FluentStack>
+                <FluentSpacer/>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Body">Gas:</FluentLabel>
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentNumberField Name="Gas" @bind-Value="quotation.Gas" HideStep=true Style="width:100px;" Required />
+                        <FluentValidationMessage For="@(() => quotation.Gas)" />
+                    </div>
+                </FluentStack>
+                <FluentSpacer/>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Body">BESS:</FluentLabel>
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentNumberField Name="BESS" @bind-Value="quotation.BESS" HideStep=true Style="width:100px;" Required />
+                        <FluentValidationMessage For="@(() => quotation.BESS)" />
+                    </div>
+                </FluentStack>
+                <FluentSpacer />
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                    <div>
+                        <FluentLabel Typo="Typography.Body">Other:</FluentLabel>
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentNumberField Name="OtherTech" @bind-Value="quotation.OtherTech" HideStep=true Style="width:100px;" Required />
+                        <FluentValidationMessage For="@(() => quotation.OtherTech)" />
+                    </div>
+                </FluentStack>
+            </FluentStack>
+        </FluentStack>
+        }
+
+        @if(ShowLoad){
+        <FluentStack Id="pnlLoad" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentHeader Style="width:100%;">
+                LOAD
+            </FluentHeader>
+            <FluentLabel Typo="Typography.H4">Load Location</FluentLabel>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                <div>
+                    <FluentTextField Name="PointOfSupply" @bind-Value="quotation.PointOfSupply" Label="Point of Supply / Physical Connection Location" Style="width:350px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.PointOfSupply)" />
+                </div>
+                <FluentSpacer />
+                <div style="text-align:right;">
+                    <FluentLabel Style="width:150px;" Typo="Typography.Subject">DMS (degrees, minutes, seconds):</FluentLabel>
+                </div>
+                <FluentSpacer/>
+                <div style="text-align:left;">
+                    <FluentStack Orientation="Orientation.Vertical" Width="380px">
+                        <div>
+                            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                                <div>
+                                    <FluentLabel Typo="Typography.Subject" Style="width:80px;">Latitude:</FluentLabel>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=LSDeg Name="LSDeg" Label="S (-)" HideStep=true Style="width:80px;" MaxLength="3" Required></FluentNumberField>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=LSMin Name="LSMin" Label="&#176;" HideStep=true Style="width:80px;" MaxLength="3" Required></FluentNumberField>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=LSSec Name="LSSec" Label="'" HideStep=true Style="width:80px;" Required></FluentNumberField>
+                                </div>
+                            </FluentStack>
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                                <div>
+                                    <FluentLabel Typo="Typography.Subject" Style="width:80px;">Longitude:</FluentLabel>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=LEDeg Name="LEDeg" Label="E" HideStep=true Style="width:80px;" MaxLength="2" Required></FluentNumberField>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=LEMin Name="LEMin" Label="&#176;" HideStep=true Style="width:80px;" MaxLength="2" Required></FluentNumberField>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=LESec Name="LESec" Label="'" HideStep=true Style="width:80px;" Required></FluentNumberField>
+                                </div>
+                            </FluentStack>
+                        </div>
+                    </FluentStack>
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                <div>
+                    <FluentSelect name="OtherTxConn" @bind-Value="quotation.OtherTxConnYN" TOption="string" Required Label="Does customer have other transmission connections/points of supply?" Style="width:350px;">
+                        <FluentOption Value="">Please make selection ...</FluentOption>
+                        <FluentOption Value="Yes">Yes</FluentOption>
+                        <FluentOption Value="No">No</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.OtherTxConnYN)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="txtOtherTxConn" @bind-Value="quotation.OtherTxConn" Label="If Yes stipulate location of supply" Style="width:450px;" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentCombobox Position="SelectPosition.Above" Height="200px" Label="Nearest Tx Substation" Style="width:450px;" Required Items=@ComboBoxItems ValueChanged="@OnTxSubstationValueChanged"
+                                    SelectedOption="@quotation.TxSubstation">
+                        <FluentOption Value="">Select an item ...</FluentOption>
+                    </FluentCombobox>
+
+                    <FluentValidationMessage For="@(() => quotation.TxSubstation)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentSelect name="LoadTrans" @bind-Value="quotation.LoadTransfer" TOption="string" Required Label="Load Transfer?" Style="width:250px;">
+                        <FluentOption Value="">Please Make a Selection ...</FluentOption>
+                        <FluentOption Value="Yes">Yes</FluentOption>
+                        <FluentOption Value="No">No</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.LoadTransfer)" />
+                </div>
+            </FluentStack>
+            <FluentLabel Typo="Typography.H4">New Load Information (%)</FluentLabel>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                <div>
+                    <FluentNumberField Name="Industrial" @bind-Value="quotation.Industrial" Label="Industrial" HideStep=true Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.Industrial)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentNumberField Name="Mining" @bind-Value="quotation.Mining" Label="Mining" HideStep=true Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.Mining)" />
+                </div>
+                <FluentSpacer/>
+                <div>
+                    <FluentNumberField Name="Commercial" @bind-Value="quotation.Commercial" Label="Commercial" HideStep=true Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.Commercial)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                <div>
+                    <FluentNumberField Name="Rural" @bind-Value="quotation.Rural" Label="Rural/Agricultural" HideStep=true Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.Rural)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentNumberField Name="Traction" @bind-Value="quotation.Traction" Label="Traction" HideStep=true Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.Traction)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentNumberField Name="Residential" @bind-Value="quotation.Residential" Label="Residential" HideStep=true Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.Residential)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                <div>
+                    <FluentNumberField Name="OtherPerc" @bind-Value="quotation.OtherSector" Label="Other" HideStep=true Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.OtherSector)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                </div>
+                <FluentSpacer />
+                <div>
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentNumberField Name="Voltage" @bind-Value="quotation.ConnVoltage" Label="Connection Voltage(kV)" HideStep=true Style="width:450px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.ConnVoltage)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentNumberField Name="MVA" @bind-Value="quotation.MVA" Label="Size of Load (MVA)" HideStep=true Style="width:450px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.MVA)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                <div>
+                    <FluentNumberField Name="MaxLoadLifeSpan" @bind-Value="quotation.MaxLoadLifeSpan" Label="Maximum load life span(Years)" HideStep=true Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.MaxLoadLifeSpan)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentSelect name="ExistCoGen" @bind-Value="quotation.ExistingCoGenYN" TOption="string" Required Label="Existing Co-Generation" Style="width:250px;">
+                        <FluentOption Value="">Please Make a Selection ...</FluentOption>
+                        <FluentOption Value="Yes">Yes</FluentOption>
+                        <FluentOption Value="No">No</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.ExistingCoGenYN)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentNumberField Name="CoGenMVA" @bind-Value="quotation.CoGenMVA" Label="Co-generation MVA" HideStep=true Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.CoGenMVA)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                <div>
+                    <FluentDatePicker Name="rConnDate" @bind-Value="quotation.ConnectionDate" DisabledDateFunc="DisablePastDate" Label="Required Commissioning Date" Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.ConnectionDate)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentSelect name="InterConnect" @bind-Value="quotation.InterConnectYN" TOption="string" Required Label="Will this SUPPLY interconnect to other transmission points" Style="width:250px;">
+                        <FluentOption Value="">Please Make a Selection ...</FluentOption>
+                        <FluentOption Value="Yes">Yes</FluentOption>
+                        <FluentOption Value="No">No</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.InterConnectYN)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentNumberField Name="AnnLoadFact" @bind-Value="quotation.AnnualLoadFactor" Label="Annual Load Factor" HideStep=true Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.AnnualLoadFactor)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentNumberField Name="PowFactLoad" @bind-Value="quotation.PowerFactor" Label="Power Factor" HideStep=true Style="width:450px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.PowerFactor)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextArea Name="Info" Rows=3 Cols=80 @bind-Value="quotation.OtherInfo" Label="Any pertinent Information about the connection Application" Required />
+                    <FluentValidationMessage For="@(() => quotation.OtherInfo)" />
+                </div>
+            </FluentStack>
+        </FluentStack>
+        }
+
+        @if(ShowNetworkService){
+        <FluentStack Id="pnlNetworkService" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentHeader Style="width:100%;">
+                NETWORK SERVICE
+            </FluentHeader>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentSelect name="TypeOfServiceReq" @bind-Value="quotation.NetTypeService" TOption="string" Required Label="Type of Service Required" Style="width:350px;">
+                        <FluentOption Value="">Please make selection ...</FluentOption>
+                        <FluentOption Value="Protection Settings Change/Upgrade">Protection Settings Change/Upgrade</FluentOption>
+                        <FluentOption Value="Customer Refurbishment">Customer Refurbishment</FluentOption>
+                        <FluentOption Value="Dragline Crossing">Dragline Crossing</FluentOption>
+                        <FluentOption Value="Line Deviation">Line Deviation</FluentOption>
+                        <FluentOption Value="Other">Other</FluentOption>
+                    </FluentSelect>
+                    <FluentValidationMessage For="@(() => quotation.NetTypeService)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="OtherTypeOfService" @bind-Value="quotation.NetOtherTypeService" Label="If Other, please specify" Style="width:450px;" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentDatePicker Name="txtTargetDate" @bind-Value="quotation.ConnectionDate" DisabledDateFunc="DisablePastDate" Label="Target Date" Style="width:250px;" Required />
+                    <FluentValidationMessage For="@(() => quotation.ConnectionDate)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextArea Name="DescOfAssets" Rows=3 Cols=80 @bind-Value="quotation.DescOfAssets" Label="Description of transmission assets to be affected by the request" Required />
+                    <FluentValidationMessage For="@(() => quotation.DescOfAssets)" />
+                </div>
+            </FluentStack>
+            <FluentLabel Typo="Typography.H4">Please indicate coordinates for location of the required service</FluentLabel>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                <div style="text-align:right;">
+                    <FluentLabel Style="width:350px;" Typo="Typography.Subject">DMS (degrees, minutes, seconds):</FluentLabel>
+                </div>
+                <FluentSpacer />
+                <div style="text-align:left;">
+                    <FluentStack Orientation="Orientation.Vertical" Width="400px">
+                        <div>
+                            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                                <div>
+                                    <FluentLabel Typo="Typography.Subject" Style="width:80px;">Latitude:</FluentLabel>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=SNDeg Name="SNDeg" Label="S (-)" HideStep=true Style="width:80px;" MaxLength="3" Required></FluentNumberField>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=SNMin Name="SNMin" Label="&#176;" HideStep=true Style="width:80px;" MaxLength="3" Required></FluentNumberField>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=SNSec Name="SNSec" Label="'" HideStep=true Style="width:80px;" Required></FluentNumberField>
+                                </div>
+                            </FluentStack>
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                                <div>
+                                    <FluentLabel Typo="Typography.Subject" Style="width:80px;">Longitude:</FluentLabel>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=ENDeg Name="ENDeg" Label="E" HideStep=true Style="width:80px;" MaxLength="2" Required></FluentNumberField>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=ENMin Name="ENMin" Label="&#176;" HideStep=true Style="width:80px;" MaxLength="2" Required></FluentNumberField>
+                                </div>
+                                <FluentSpacer />
+                                <div>
+                                    <FluentNumberField @bind-Value=ENSec Name="ENSec" Label="'" HideStep=true Style="width:80px;" Required></FluentNumberField>
+                                </div>
+                            </FluentStack>
+                        </div>
+                    </FluentStack>
+                </div>
+            </FluentStack>
+        </FluentStack>
+        }
+
+        @if (ShowPhasing)
+        {
+            <FluentStack Id="pnlPhasing" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+                <FluentHeader Style="width:100%;">
+                    PHASING OF NEW LOAD / GENERATION
+                </FluentHeader>
+                <FluentLabel Typo="Typography.Body" Style="color: #FF0000;">Note: Indicate below which year is Year 1</FluentLabel>
+                <FluentStack Orientation="Orientation.Vertical" Width="40%">
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                        <div>
+                            <FluentLabel Typo="Typography.Header">Year</FluentLabel>
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentLabel Typo="Typography.Header">Additional Load</FluentLabel>
+                        </div>
+                    </FluentStack>
+                    <FluentSpacer />
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                        <div>
+                            <FluentTextField Name="Year1Ind" @bind-Value="quotation.Year1Ind" Label="Year1" Style="width:100px;" Appearance="FluentInputAppearance.Filled" Required />
+                            <FluentValidationMessage For="@(() => quotation.Year1Ind)" />
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentNumberField Name="Year1" @bind-Value="quotation.Year1Load" HideStep=true Style="width:100px;" Required />
+                            <FluentValidationMessage For="@(() => quotation.Year1Load)" />
+                        </div>
+                    </FluentStack>
+                    <FluentSpacer />
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                        <div>
+                            <FluentLabel Typo="Typography.Body" Style="width:100px;">Year2:</FluentLabel>
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                        <FluentNumberField Name="Year2" @bind-Value="quotation.Year2Load" Disabled="DisablePhasingInputs" HideStep=true Style="width:100px;" Required />
+                            <FluentValidationMessage For="@(() => quotation.Year2Load)" />
+                        </div>
+                    </FluentStack>
+                    <FluentSpacer />
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                        <div>
+                            <FluentLabel Typo="Typography.Body" Style="width:100px;">Year3:</FluentLabel>
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentNumberField Name="Year3" @bind-Value="quotation.Year3Load" Disabled="DisablePhasingInputs" HideStep=true Style="width:100px;" Required />
+                            <FluentValidationMessage For="@(() => quotation.Year3Load)" />
+                        </div>
+                    </FluentStack>
+                    <FluentSpacer />
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                        <div>
+                            <FluentLabel Typo="Typography.Body" Style="width:100px;">Year4:</FluentLabel>
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentNumberField Name="Year4" @bind-Value="quotation.Year4Load" Disabled="DisablePhasingInputs" HideStep=true Style="width:100px;" Required />
+                            <FluentValidationMessage For="@(() => quotation.Year4Load)" />
+                        </div>
+                    </FluentStack>
+                    <FluentSpacer />
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                        <div>
+                            <FluentLabel Typo="Typography.Body" Style="width:100px;">Year5:</FluentLabel>
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentNumberField Name="Year5" @bind-Value="quotation.Year5Load" Disabled="DisablePhasingInputs" HideStep=true Style="width:100px;" Required />
+                            <FluentValidationMessage For="@(() => quotation.Year5Load)" />
+                        </div>
+                    </FluentStack>
+                    <FluentSpacer />
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                        <div>
+                            <FluentLabel Typo="Typography.Body" Style="width:100px;">Year6:</FluentLabel>
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentNumberField Name="Year6" @bind-Value="quotation.Year6Load" Disabled="DisablePhasingInputs" HideStep=true Style="width:100px;" Required />
+                            <FluentValidationMessage For="@(() => quotation.Year6Load)" />
+                        </div>
+                    </FluentStack>
+                    <FluentSpacer />
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                        <div>
+                            <FluentLabel Typo="Typography.Body" Style="width:100px;">Year7:</FluentLabel>
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentNumberField Name="Year7" @bind-Value="quotation.Year7Load" Disabled="DisablePhasingInputs" HideStep=true Style="width:100px;" Required />
+                            <FluentValidationMessage For="@(() => quotation.Year7Load)" />
+                        </div>
+                    </FluentStack>
+                    <FluentSpacer />
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                        <div>
+                            <FluentLabel Typo="Typography.Body" Style="width:100px;">Year8:</FluentLabel>
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentNumberField Name="Year8" @bind-Value="quotation.Year8Load" Disabled="DisablePhasingInputs" HideStep=true Style="width:100px;" Required />
+                            <FluentValidationMessage For="@(() => quotation.Year8Load)" />
+                        </div>
+                    </FluentStack>
+                    <FluentSpacer />
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                        <div>
+                            <FluentLabel Typo="Typography.Body" Style="width:100px;">Year9:</FluentLabel>
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentNumberField Name="Year9" @bind-Value="quotation.Year9Load" Disabled="DisablePhasingInputs" HideStep=true Style="width:100px;" Required />
+                            <FluentValidationMessage For="@(() => quotation.Year9Load)" />
+                        </div>
+                    </FluentStack>
+                    <FluentSpacer />
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex;" Width="100%">
+                        <div>
+                            <FluentLabel Typo="Typography.Body" Style="width:100px;">Year10:</FluentLabel>
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                        <FluentNumberField Name="Year10" @bind-Value="quotation.Year10Load" Disabled="DisablePhasingInputs" HideStep=true Style="width:100px;" Required />
+                            <FluentValidationMessage For="@(() => quotation.Year10Load)" />
+                        </div>
+                    </FluentStack>
+                </FluentStack>
+            </FluentStack>
+            }
+
+        @if(ShowProject){
+        <FluentStack Id="pnlProject" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentHeader Style="width:100%;">
+                PROJECT INFORMATION
+            </FluentHeader>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentTextField Name="QID" @bind-Value="quotation.QuotationID" Label="Quotation ID" Disabled=true Style="width:250px;" />
+                </div>
+                <FluentSpacer/>
+                <div>
+                    <FluentTextField Name="Type" @bind-Value="quotation.TypeOfQuote" Label="Type of Quote" Disabled=true Style="width:250px;" />
+                </div>
+                <FluentSpacer/>
+                <div>
+                    <FluentTextField Name="txtProjectName" @bind-Value="quotation.ProjectName" Label="Project Name" Disabled=true Style="width:250px;" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentTextField Name="Grid" @bind-Value="quotation.Grid" Label="Grid" Disabled=true Style="width:250px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="rblLoadTransfer" @bind-Value="quotation.LoadTransfer" Label="Load Transfer" Disabled=true Style="width:250px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="txtBQAnnex" @bind-Value="quotation.BQAnnexNumber" Label="BQ Annex Number" Disabled=true Style="width:250px;" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentDatePicker Name="txtCustAppDate" @bind-Value="quotation.CustomerApplicationDate" Label="Customer Application Date" Disabled=true Style="width:250px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentDatePicker Name="txtPLCMExpiry" @bind-Value="quotation.PLCMExpiryDate" Label="PLCM Expiry Date" Disabled=true Style="width:250px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentDatePicker Name="txtApplicationDate" @bind-Value="quotation.ApplicationDate" Label="Date Allocated" Disabled=true Style="width:250px;" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentCombobox Position="SelectPosition.Above" Height="200px" Label="Transmission Planner" Style="width:250px;" Disabled=true Items=@PlannerListItems
+                                    @bind-SelectedOption="quotation.TransmissionPlanner">
+                        <FluentOption Value="">Choose a Planner ...</FluentOption>
+                    </FluentCombobox>
+
+                    <FluentValidationMessage For="@(() => quotation.TransmissionPlanner)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentCombobox Position="SelectPosition.Above" Height="200px" Label="Chief Engineer" Style="width:250px;" Disabled=true Items=@ChiefListItems
+                                    @bind-SelectedOption="quotation.ChiefEngineer">
+                        <FluentOption Value="">Choose a Chief ...</FluentOption>
+                    </FluentCombobox>
+
+                    <FluentValidationMessage For="@(() => quotation.ChiefEngineer)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentNumberField Name="CostCat2" @bind-Value="quotation.CostCategory" HideStep=true Disabled=true Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Cost Category" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                <div>
+                    <FluentTextField Name="ReportNum" @bind-Value="quotation.ReportNumber" Label="Report Number" Disabled=true Style="width:250px;" />
+                </div>
+                <FluentSpacer/>
+                <div>
+                    <FluentDatePicker Name="txtExpRegDate" @bind-Value="quotation.ExpectedRegistrationDate" Label="Expected Registration Date" Disabled=true Style="width:250px;" />
+                </div>
+                <FluentSpacer/>
+                <div>
+                    <FluentDatePicker Name="txtRegDate" @bind-Value="quotation.ApplicationDate" Label="Date Registered" Disabled=true Style="width:250px;" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                <div>
+                    <FluentDatePicker Name="txtExpIssDate" @bind-Value="quotation.ExpectedIssueDate" Label="Expected Issue Date" Disabled=true Style="width:250px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentDatePicker Name="txtIssuedDate" @bind-Value="quotation.IssuedDate" Label="Issued Date" Disabled=true Style="width:250px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentDatePicker Name="txtExpDate" @bind-Value="quotation.ExpireDate" Label="Expiry Date" Disabled=true Style="width:250px;" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                <div>
+                    <FluentDatePicker Name="txtAcceptedDate" @bind-Value="quotation.Accepted" Label="Accepted Date" Disabled=true Style="width:250px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentDatePicker Name="txtPcrGen" @bind-Value="quotation.PCRGenerated" Label="Date PCR Generated" Disabled=true Style="width:250px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentDatePicker Name="txtCostingUploaded" @bind-Value="quotation.CostingLetterUploaded" Label="Date Costing Letter Uploaded" Disabled=true Style="width:250px;" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentSelect name="radRecommOption" @bind-Value="quotation.RecommendedOption" TOption="string" Label="Recommended Option" Style="width:250px;">
+                        <FluentOption Value="">Please make selection ...</FluentOption>
+                        <FluentOption Value="Eskom Build">Eskom Build</FluentOption>
+                        <FluentOption Value="Self Build">Self Build</FluentOption>
+                        <FluentOption Value="Both">Both</FluentOption>
+                    </FluentSelect>
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="txtTechnology" @bind-Value="quotation.Technology" Label="Technology" Style="width:250px;" />
+                </div>
+                <FluentSpacer/>
+                <div>
+                    <FluentTextField Name="txtProgramme" @bind-Value="quotation.Programme" Label="Programme" Style="width:250px;" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+               <div>
+                    <FluentTextField Name="AddRec" Label="Additional Quote Recepients: (email separated by ' ;', NO SPACES)" Placeholder="username1@eskom.co.za;username2@eskom.co.za;username3@eskom.co.za" Style="width:800px;" />
+                </div>
+            </FluentStack>
+        </FluentStack>
+        }
+
+        <FluentStack Id="pnlComments" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentHeader Style="width:100%;">
+                ADDITIONAL DETAILS
+            </FluentHeader>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                <FluentTextArea Name="txtComments" Label="Customer Comments" Rows="6" Cols="130" @bind-Value="quotation.Comments" />
+                </div>
+            </FluentStack>
+            <FluentDivider Style="width: 100%;" Role="DividerRole.Presentation"></FluentDivider>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                <div>
+                    <FluentTextArea Name="txtComments" Label="Planner Comments" Rows="6" Cols="130" @bind-Value="quotation.PlannerComments" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentButton Appearance="Appearance.Neutral" OnClick="@UpdatePlannerCommentsAsync" Disabled="@NotPlanner">
+                        Update
+                    </FluentButton>
+                </div>
+            </FluentStack>
+        </FluentStack>
+
+        @if(ShowEskomCosts){
+        <FluentStack Id="pnlEskomBuilCost" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentHeader Style="width:100%;">
+                ESKOM BUILD COSTS
+            </FluentHeader>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentTextField Name="txtDedicatedCosts" @bind-Value="formattedDedicatedCosts" Disabled="true" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Dedicated Costs (R)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="txtSharedCosts" @bind-Value="formattedSharedCosts" Disabled="true" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Shared Costs (R)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="txtPreEngCosts" @bind-Value="formattedPreEngCosts" Disabled="true" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Pre Engineering Costs (R)" />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentTextField Name="txtUpstreamCosts" @bind-Value="formattedUpstreamCosts" Disabled="true" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Upstream Costs (R)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="txtEskomBuildCosts" @bind-Value="formattedTotalEskomBuildCosts" Disabled="true" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Eskom Build Costs (R)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    
+                </div>
+            </FluentStack>
+        </FluentStack>
+        }
+
+        @if(ShowSelfCosts){
+        <FluentStack Id="pnlSelfBuildCosts" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentHeader Style="width:100%;">
+                SELF BUILD COSTS
+            </FluentHeader>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentTextField Name="txtMonopolyWorks" @bind-Value="formattedMonopolyWorks" Disabled="true" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Monopoly Works (R)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="txtPreEngCosts2" @bind-Value="formattedPreEngCosts" Disabled="true" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Pre Engineering Costs (R)" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="txtSelfBuildCosts" @bind-Value="formattedTotalSelfBuildCosts" Disabled="true" Style="width:250px;" Appearance="FluentInputAppearance.Filled" Label="Self Build Costs (R)" />
+                </div>
+            </FluentStack>
+        </FluentStack>
+        }
+
+        <FluentStack Id="pnlAppAttachments" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentHeader Style="width:100%;">
+                ATTACHMENTS
+            </FluentHeader>
+            @if (uploadedICEAcceptance != null && uploadedICEAcceptance.Any())
+            {
+                <FluentCard MinimalStyle="true">
+                    <FluentLabel Typo="Typography.H6">Quotation Acceptance</FluentLabel>
+                    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                        <div>
+                            <FluentLabel Typo="Typography.Body">File Name: @uploadedICEAcceptance.First().FileName.ToString(), File Size: @uploadedICEAcceptance.First().FileSize.ToString()</FluentLabel>
+                        </div>
+                        <FluentSpacer />
+                        <div>
+                            <FluentAnchor Href="@CreateICEAcceptanceWebPath(@uploadedICEAcceptance.First().FileName.ToString())" Target="_blank" Appearance="Appearance.Outline" IconStart="@(new Icons.Regular.Size20.ContentView())">View</FluentAnchor>
+                        </div>
+                    </FluentStack>
+                </FluentCard>
+            }
+            <FluentCard MinimalStyle="true">
+                <FluentLabel Typo="Typography.H6">Application Files</FluentLabel>
+                <div style="width:50%;">
+                    <FluentInputFile @ref="@myFileByStream"
+                                     AnchorId="MyUploadStream"
+                                     DragDropZoneVisible="false"
+                                     Mode="InputFileMode.Stream"
+                                     Multiple="true"
+                                     MaximumFileSize="@(20 * 1024 * 1024)"
+                                     MaximumFileCount="10"
+                                     OnFileUploaded="@OnFileUploadedAsync"
+                                     OnCompleted="@OnCompleted" />
+
+                    <FluentProgress Min="0" Max="100" Value="@progressPercent" Visible="@(progressPercent > 0)" />
+                    <FluentLabel Alignment="HorizontalAlignment.Center">
+                        @progressTitle
+                    </FluentLabel>
+                </div>
+                <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                    <div>
+                        @if (uploadedFiles != null && uploadedFiles.Any())
+                        {
+                            <FluentDataGrid Items="@uploadedFiles">
+                                <PropertyColumn Property="@(p => p.FileName)" Title="File Name" />
+                                <PropertyColumn Property="@(p => p.UploadDate)" Title="Upload Date" />
+                                <PropertyColumn Property="@(p => p.FileSize)" Title="File Size" />
+                                <TemplateColumn Title="View">
+                                    <ChildContent Context="file">
+                                        <FluentAnchor Href="@CreateApplicationWebPath(file.FileName)" Target="_blank" Appearance="Appearance.Outline" IconStart="@(new Icons.Regular.Size20.ContentView())"></FluentAnchor>
+                                        @* <FluentButton @onclick="@(e => DeleteFile(CreateWebPath(relativePath, file.FileName)))">Delete</FluentButton> *@
+                                    </ChildContent>
+                                </TemplateColumn>
+                            </FluentDataGrid>
+                        }
+                        else
+                        {
+                            <FluentLabel Typo="Typography.Body">No file(s) uploaded.</FluentLabel>
+                        }
+                    </div>
+                    <FluentSpacer />
+                    <div>
+                        <FluentButton Appearance="Appearance.Accent" Id="MyUploadStream" Disabled="@(uploading || DisableAppFilesUpload)">
+                            Choose file(s)
+                        </FluentButton>
+                    </div>
+                </FluentStack>
+            </FluentCard>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+                <div>
+                    @if (errors.Count > 0)
+                    {
+                        <ul class="text-danger">
+                            <FluentMessageBar Title="Error(s) occurred:" Intent="@MessageIntent.Error" Style="width: 900px;">
+                                <ul>
+                                    @foreach (var error in errors)
+                                    {
+                                        <li>@error</li>
+                                    }
+                                </ul>
+                            </FluentMessageBar>
+                        </ul>
+                    }
+                </div>
+            </FluentStack>
+        </FluentStack>
+        <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+            <div style="color: var(--error);">
+                <FluentValidationSummary/>
+            </div>
+        </FluentStack>
+    <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width:100%;">
+        <div>
+            @if (submitErrors.Count > 0)
+            {
+                <ul class="text-danger">
+                    <FluentMessageBar Title="Please note the following:" Intent="@MessageIntent.Error" Style="width: 900px;">
+                        <ul>
+                            @foreach (var error in submitErrors)
+                            {
+                                <li>@error</li>
+                            }
+                        </ul>
+                    </FluentMessageBar>
+                </ul>
+            }
+        </div>
+    </FluentStack>
+        <FluentButton Appearance="Appearance.Accent" Type="ButtonType.Submit" Disabled="@(NotSubmitter || Registered)">
+            @SubmitButtonText
+        </FluentButton>
+    </EditForm>
+
+@code {
+    int value1, value2, value3;
+    double SDeg, SMin, SSec, EDeg, EMin, ESec, LSDeg, LSMin, LSSec, LEDeg, LEMin, LESec, SNDeg, SNMin, SNSec, ENDeg, ENMin, ENSec;
+    double totLatDeg = 0;
+    double totLongDeg = 0;
+    string? value4;
+    private List<string> ComboBoxItems { get; set; } = new List<string>();
+    private List<string> PlannerListItems { get; set; } = new List<string>();
+    private List<string> ChiefListItems { get; set; } = new List<string>();
+    private List<string> GAUReps { get; set; } = new List<string>();
+    private List<string> ICERefs { get; set; } = new List<string>();
+    private string? SelectedValue { get; set; }
+    private Quotations_Project_Files project_Files = new();
+    public string relativePath;
+    private bool DisableAppFilesUpload { get; set; } = false;
+    private bool DisableICERef { get; set; } = true;
+    private bool ShowGeneration { get; set; } = false;
+    private bool ShowLoad { get; set; } = false;
+    private bool ShowNetworkService { get; set; } = false;
+    private bool ShowProject { get; set; } = false;
+    private bool ShowPhasing { get; set;} = true;
+    private bool Phasing { get; set;} = true;
+    private bool DisablePhasingInputs { get; set;} = false;
+    private bool ShowEskomCosts { get; set; } = false;
+    private bool ShowSelfCosts { get; set; } = false;
+    public string InAs { get; set; }
+    public string QuotationType { get; set; }
+    public string newICEID { get; set; }
+    public string newBQID { get; set; }
+    public string newAnnexID { get; set; }
+    public string SubmitButtonText { get; set; }
+    public bool NotSubmitter { get; set; } = false;
+    public bool NotPlanner { get; set; } = false;
+    public bool Registered { get; set; } = false;
+
+    private IQueryable<TxSubstation>? Substations;
+    private IQueryable<Planner>? Planners;
+    private IQueryable<ChiefEngineer>? ChiefEngineers;
+    private DataContext? Context { get; set; }
+    private string Username { get; set; } = "";
+    private ClaimsPrincipal? User { get; set; }
+    HorizontalAlignment Horizontal;
+    VerticalAlignment Vertical;
+
+    [Parameter]
+    public string? QuotationID { get; set; }
+
+    [SupplyParameterFromForm]
+    public Report1QuotationNew? quotation { get; set; } = new Report1QuotationNew();
+
+    public Eskom_User_Info? EskomUserInfo { get; set; } = new Eskom_User_Info();
+
+    private long maxFileSize = 1024 * 1024 * 3; //represents 3MB
+    private int maxAllowedFiles = 10;
+
+    FluentInputFile? myFileByStream = default!;
+    int? progressPercent;
+    string? progressTitle;
+    string pathInd = "Y";
+    private string selectedServiceReq = string.Empty;
+    private string selectedSubstation = string.Empty;
+    private string selectedGAURep = string.Empty;
+    private string selectedICERef = string.Empty;
+    private string selectedReliability = string.Empty;
+    private string selectedBuild = string.Empty;
+    private string selectedPhasing = string.Empty;
+
+    List<string> Files = new();
+    List<string> errors = new();
+    List<string> submitErrors = new();
+
+    bool uploading = false; // Flag to track whether files are currently being uploaded
+    List<UploadedFile> uploadedFilesList = new List<UploadedFile>(); // List to store uploaded files
+    IQueryable<UploadedFile> uploadedFiles, uploadedICEAcceptance;
+
+    string path;
+    async Task OnFileUploadedAsync(FluentInputFileEventArgs file)
+    {
+
+        errors.Clear();
+        progressPercent = file.ProgressPercent;
+        progressTitle = file.ProgressTitle;
+        try
+        {
+            // Set uploading flag to true while files are being uploaded
+            uploading = true;
+            string newFileName;
+            var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+
+            if (QuotationID != null)
+            {
+                var parameters = new
+                {
+                    QuotationID = QuotationID
+                };
+
+                newFileName = Path.ChangeExtension(DateTime.Now.Year.ToString() + "Application" + Path.GetRandomFileName(), Path.GetExtension(file.Name));
+                path = Path.Combine(config.GetValue<string>("FileStorage")!, General_Static_Routines.formatText(QuotationID!) + "\\Application", newFileName);
+            }else{
+                if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("type", out var typeValue))
+                {
+                    QuotationType = typeValue!;
+                    if (QuotationType == "ICE")
+                    {
+                        var parameters = new
+                        {
+                            QuotationID = newICEID
+                        };
+
+                        newFileName = Path.ChangeExtension(DateTime.Now.Year.ToString() + "Application" + Path.GetRandomFileName(), Path.GetExtension(file.Name));
+                        path = Path.Combine(config.GetValue<string>("FileStorage")!, General_Static_Routines.formatText(newICEID!) + "\\Application", newFileName);
+                    }
+                    else if (QuotationType == "Budget")
+                    {
+                        var parameters = new
+                        {
+                            QuotationID = newBQID
+                        };
+
+                        newFileName = Path.ChangeExtension(DateTime.Now.Year.ToString() + "Application" + Path.GetRandomFileName(), Path.GetExtension(file.Name));
+                        path = Path.Combine(config.GetValue<string>("FileStorage")!, General_Static_Routines.formatText(newBQID!) + "\\Application", newFileName);
+                    }
+                }
+            }
+
+            // Ensure the directory exists
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+
+            // Save the file
+            await using (FileStream fs = new(path, FileMode.Create))
+            {
+                await file.Stream!.CopyToAsync(fs);
+            }
+
+            Files.Add(path); // Add the file path to the list
+        }
+        catch (Exception ex)
+        {
+            errors.Add($"Error processing Application files: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+        finally
+        {
+            // Set uploading flag to false after upload is complete
+            uploading = false;
+        }
+
+        // After uploading the file, add it to the uploadedFiles list
+        uploadedFilesList.Add(new UploadedFile(file.Name,DateTime.Now,file.Size, path)
+            {
+                FileName = file.Name,
+                UploadDate = DateTime.Now,
+                FileSize = file.Size,
+                FilePath = path
+            });
+    }
+
+    async Task OnCompleted(IEnumerable<FluentInputFileEventArgs> files)
+    {
+        progressPercent = myFileByStream!.ProgressPercent;
+        progressTitle = myFileByStream!.ProgressTitle;
+
+        try
+        {
+            uploadedFiles = uploadedFilesList.AsQueryable();
+
+            //load Files on Grid
+            GetApplicationFilesFromDirectory();
+
+            //var dialog = await DialogService.ShowSuccessAsync("Files Uploaded Successfully");
+        }
+        catch (Exception ex)
+        {
+            errors.Add($"Error processing files: {ex.Message}");
+            // Log error or handle it accordingly
+        }
+    }
+
+    public class UploadedFile
+    {
+        public UploadedFile(string filename, DateTime UploadedDate, long size, string filepath)
+        {
+            FileName = filename;
+            UploadDate = UploadedDate;
+            FilePath = filepath;
+        }
+
+        public string FileName { get; set; }
+
+        public DateTime UploadDate { get; set; }
+
+        public long FileSize { get; set; }
+
+        public string FilePath { get; set; }
+    }
+
+    // Method to retrieve files from server directory
+    private void GetApplicationFilesFromDirectory()
+    {
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        string baseDirectory = config.GetValue<string>("FileStorage")!; // Get base directory from appsettings.json
+        string fullDirectoryPath = "";
+        string fullICEAcceptancePath = ""; ;
+        if (QuotationID != null)
+        {
+            fullDirectoryPath = Path.Combine(baseDirectory, Path.Combine(General_Static_Routines.formatText(QuotationID!) + "\\Application")); // Combine base directory with relative path
+            fullICEAcceptancePath = Path.Combine(baseDirectory, Path.Combine(General_Static_Routines.formatText(QuotationID!) + "\\ICEAcceptance")); // Combine base directory with relative path
+        }else{
+            if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("type", out var typeValue))
+            {
+                QuotationType = typeValue!;
+                //var loadDialog = DialogService.ShowErrorAsync(QuotationType);
+                if (QuotationType == "ICE")
+                {
+                    fullDirectoryPath = Path.Combine(baseDirectory, Path.Combine(General_Static_Routines.formatText(newICEID!) + "\\Application")); // Combine base directory with relative path
+                    fullICEAcceptancePath = Path.Combine(baseDirectory, Path.Combine(General_Static_Routines.formatText(newICEID!) + "\\ICEAcceptance")); // Combine base directory with relative path
+                }
+                else if (QuotationType == "Budget")
+                {
+                    fullDirectoryPath = Path.Combine(baseDirectory, Path.Combine(General_Static_Routines.formatText(newBQID!) + "\\Application")); // Combine base directory with relative path
+                                                                                                                                                   //fullICEAcceptancePath = Path.Combine(baseDirectory, Path.Combine(General_Static_Routines.formatText(newBQID!) + "\\ICEAcceptance")); // Combine base directory with relative path
+                }
+            }
+        }
+
+        if (Directory.Exists(fullDirectoryPath))
+        {
+            // You can replace the below logic with your own method to retrieve file information
+            var directory = new System.IO.DirectoryInfo(fullDirectoryPath);
+            var fileList = directory.GetFiles();
+
+            // Populate the IQueryable list with file information
+            uploadedFiles = fileList.Select(file =>
+                new UploadedFile(file.Name, file.LastWriteTime, file.Length, file.FullName)
+                    {
+                        FileName = file.Name,
+                        UploadDate = file.LastWriteTime,
+                        FileSize = file.Length,
+                        FilePath = file.FullName // Use full file path
+                    }).AsQueryable().OrderByDescending(file => file.UploadDate);
+        }
+
+        if (Directory.Exists(fullICEAcceptancePath))
+        {
+            // You can replace the below logic with your own method to retrieve file information
+            var directory = new System.IO.DirectoryInfo(fullICEAcceptancePath);
+            var fileList = directory.GetFiles();
+
+            // Populate the IQueryable list with file information
+            uploadedICEAcceptance = fileList.Select(file =>
+                new UploadedFile(file.Name, file.LastWriteTime, file.Length, file.FullName)
+                    {
+                        FileName = file.Name,
+                        UploadDate = file.LastWriteTime,
+                        FileSize = file.Length,
+                        FilePath = file.FullName // Use full file path
+                    }).AsQueryable().OrderByDescending(file => file.UploadDate);
+        }
+    }
+
+    // Method to delete a file
+    void DeleteFile(string filePath)
+    {
+        try
+        {
+            // Check if the file exists before attempting to delete it
+            if (File.Exists(filePath))
+            {
+                // Delete the file from the server
+                File.Delete(filePath);
+
+                // Remove the file from the uploadedFilesList
+                var fileToRemove = uploadedFilesList.FirstOrDefault(f => f.FilePath == filePath);
+                if (fileToRemove != null)
+                {
+                    uploadedFilesList.Remove(fileToRemove);
+                }
+                else
+                {
+                    // Log a warning if the file is not found in the uploadedFilesList
+                    // This could indicate a synchronization issue between the list and the file system
+                    Console.WriteLine($"Warning: File '{filePath}' not found in the uploadedFilesList.");
+                }
+            }
+            else
+            {
+                // Log a warning if the file does not exist
+                Console.WriteLine($"Warning: File '{filePath}' does not exist.");
+            }
+        }
+        catch (Exception ex)
+        {
+            // Log any errors that occur during file deletion
+            Console.WriteLine($"Error deleting file '{filePath}': {ex.Message}");
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        User = authState.User;
+
+        // Get the username from the ClaimsPrincipal
+        Username = User.Identity?.Name ?? "Unknown User";
+        Username = Username.Substring(Username.LastIndexOf("\\")+1);
+
+        Context = DbFactory.CreateDbContext();
+
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+
+        if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("inAs", out var inAsValue))
+        {
+            InAs = inAsValue;
+            if(InAs == "P")
+            {
+                NotPlanner = false;
+            }else{NotPlanner=true;}
+
+            if(InAs == "S")
+            {
+                DisableAppFilesUpload = false;
+            }else
+            {
+                DisableAppFilesUpload = true;
+                NotSubmitter = true;
+            }
+        }
+
+        DateTime comparisonDate = new DateTime(2023, 4, 1);
+        // Retrieve data from the database and populate ComboBoxItems
+        ComboBoxItems = await Context.Substations.OrderBy(item => item.Name).Select(item => item.Name).ToListAsync();
+        PlannerListItems = await Context.Planners.OrderBy(item => item.planner).Select(item => item.planner).ToListAsync();
+        ChiefListItems = await Context.ChiefEngineers.OrderBy(item => item.chief).Select(item => item.chief).ToListAsync();
+        GAUReps = await Context.GAUUsers.OrderBy(item => item.NICKNAME).Select(item => item.NICKNAME + " " + item.SURNAME + " (" + item.EMAILADDRESS + ")").ToListAsync();
+        // ICERefs = await Context.IssuedQuotations.Where(item => item.Accepted == null && item.IssuedDate >= comparisonDate).OrderByDescending(item => item.QuotationID).Select(item => item.QuotationID).ToListAsync();
+
+        if (QuotationID is not null)
+        {
+            QuotationID = Uri.UnescapeDataString(QuotationID);
+            //quotation = await Context.QuotationRequests.FindAsync(QuotationID);
+
+            try
+            {
+                var parameters = new
+                {
+                    QuotationID = QuotationID
+                };
+                quotation = await getTxApplication("dbo.spGetTxApplication", "DefaultConnection", parameters);
+                //var loadDialog = await DialogService.ShowErrorAsync("Project found: " + quotation.QuotationID);
+            }
+            catch (Exception ex)
+            {
+                var loadDialog = await DialogService.ShowErrorAsync(ex.Message);
+                throw; // Consider rethrowing to ensure standard error handling flows are used.
+            }
+
+            dedicatedCosts = quotation.DedicatedCC; sharedCosts = quotation.SharedCC; preEngCosts = quotation.PreEngCost; upstreamCosts = quotation.UpstreamCosts; monopolyWorks = quotation.MonopolyWorks; totalSelfBuildCosts = quotation.TotalSelfBuildCost; totalEskomBuildCosts = quotation.TxCapitalCost;
+            formattedDedicatedCosts = FormatAsCurrency(dedicatedCosts ?? 0); formattedSharedCosts = FormatAsCurrency(sharedCosts ?? 0);
+            formattedPreEngCosts = FormatAsCurrency(preEngCosts ?? 0); formattedUpstreamCosts = FormatAsCurrency(upstreamCosts ?? 0);
+            formattedMonopolyWorks = FormatAsCurrency(monopolyWorks ?? 0); formattedTotalSelfBuildCosts = FormatAsCurrency(totalSelfBuildCosts ?? 0);
+            formattedTotalEskomBuildCosts = FormatAsCurrency(totalEskomBuildCosts ?? 0);
+            selectedServiceReq = quotation.ServiceReq;
+
+            if (quotation.Phasing == "Yes")
+            {
+                Phasing = true;
+                DisablePhasingInputs = false;
+            }
+            else
+            {
+                Phasing = false;
+                DisablePhasingInputs = true;
+            }
+            // Set the initial state of the switch
+            ZeroCostValue = dedicatedCosts == 0;
+            UpdateCosts();
+
+            if (quotation.ServiceReq == "Generation")
+                ShowGeneration = true;
+            else
+                ShowGeneration = false;
+
+            if (quotation.ServiceReq == "Load")
+                ShowLoad = true;
+            else
+                ShowLoad = false;
+
+            if (quotation.ServiceReq == "Network Service"){
+                ShowNetworkService = true;
+                ShowPhasing = false;
+            }
+            else{
+                ShowNetworkService = false;
+                ShowPhasing = true;
+            }
+
+            if(InAs == "S" && quotation.ReceivedDate != null)
+            {
+                Registered = true;
+            }
+
+            ShowProject = true;            
+            ConvertDecimaltoDMS();
+            SubmitButtonText = "Update";
+            GetApplicationFilesFromDirectory();
+        }
+        else
+        {
+            if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("type", out var typeValue))
+            {
+                QuotationType = typeValue!;
+                if (QuotationType == "ICE"){
+                    DisableICERef = true;
+                    await CreateICERef();
+                }
+                else if (QuotationType == "Budget"){
+                    DisableICERef = false;
+                    ICERefs = await Context.IssuedQuotations.Where(item => item.Accepted == null && item.IssuedDate >= comparisonDate).OrderByDescending(item => item.QuotationID).Select(item => item.QuotationID).ToListAsync();
+                    await CreateBQRef();
+                }
+            }
+
+            quotation = new Report1QuotationNew();
+
+            var parameters = new
+            {
+                username = Username
+            };
+
+            EskomUserInfo = await getEskomUserInfo("dbo.spGetUserInfo", "DefaultConnection", parameters);
+            if (EskomUserInfo != null)
+            {
+                quotation.Title = EskomUserInfo.TITLE;
+                quotation.Name = EskomUserInfo.NICKNAME;
+                quotation.Surname = EskomUserInfo.SURNAME;
+                quotation.UniqueNo = EskomUserInfo.EMPLOYEENUMBER;
+                quotation.Designation = EskomUserInfo.JOBDESCRIPTION;
+                quotation.Email = EskomUserInfo.EMAILADDRESS;
+            }
+            //var loadDialog = await DialogService.ShowErrorAsync(EskomUserInfo.EMAILADDRESS);
+            SubmitButtonText = "Submit";
+            ShowGeneration = false;
+            ShowLoad = false;
+            ShowNetworkService = false;
+            ShowProject = false;
+            ShowEskomCosts = false;
+            ShowSelfCosts = false;
+            quotation.Phasing = "Yes";
+        }
+
+        await base.OnInitializedAsync();
+    }
+
+    public async Task<Report1QuotationNew> getTxApplication(
+    string storedProc,
+    string connectionName,
+    object? parameters)
+    {
+        string connectionString = _config.GetConnectionString(connectionName)
+            ?? throw new Exception($"Missing connection string at {connectionName}");
+
+        using var connection = new SqlConnection(connectionString);
+
+        // Execute the stored procedure and retrieve the result set
+        var applicationRecord = await connection.QuerySingleOrDefaultAsync<Report1QuotationNew>(
+            storedProc,
+            parameters,
+            commandType: System.Data.CommandType.StoredProcedure);
+
+        return applicationRecord;
+    }
+
+    private bool DisablePastDate(DateTime date)
+    {
+        return (date < DateTime.Today);
+    }
+
+    public async Task<Eskom_User_Info> getEskomUserInfo(
+    string storedProc,
+    string connectionName,
+    object? parameters)
+    {
+        string connectionString = _config.GetConnectionString(connectionName)
+            ?? throw new Exception($"Missing connection string at {connectionName}");
+
+        using var connection = new SqlConnection(connectionString);
+
+        // Execute the stored procedure and retrieve the result set
+        var userRecord = await connection.QuerySingleOrDefaultAsync<Eskom_User_Info>(
+            storedProc,
+            parameters,
+            commandType: System.Data.CommandType.StoredProcedure);
+
+        return userRecord;
+    }
+
+    // Event handler for ServiceValueChanged event
+    private void OnServiceValueChanged(string newValue)
+    {
+        selectedServiceReq = newValue;
+        quotation.ServiceReq = selectedServiceReq;
+        if(newValue == "Load")
+        {
+            ShowLoad = true;
+            ShowGeneration = false;
+            ShowNetworkService = false;
+            ShowPhasing = true;
+        }else if (newValue == "Generation"){
+            ShowLoad = false;
+            ShowGeneration = true;
+            ShowNetworkService = false;
+            ShowPhasing = true;
+        }else if(newValue == "Network Service"){
+            ShowLoad = false;
+            ShowGeneration = false;
+            ShowNetworkService = true;
+            ShowPhasing = false;
+        }else{
+            ShowLoad = false;
+            ShowGeneration = false;
+            ShowNetworkService = false;
+            ShowPhasing = false;
+        }
+    }
+
+    private string CreateApplicationWebPath(string fileName)
+    {
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        if (QuotationID == null)
+        {
+            if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("type", out var typeValue))
+            {
+                QuotationType = typeValue!;
+                if (QuotationType == "ICE")
+                {
+                    return Path.Combine(config.GetValue<string>("WebStorageRoot")!, Path.Combine(General_Static_Routines.formatText(newICEID!) + "\\Application"), fileName);
+                }
+                else if (QuotationType == "Budget")
+                {
+                    return Path.Combine(config.GetValue<string>("WebStorageRoot")!, Path.Combine(General_Static_Routines.formatText(newBQID!) + "\\Application"), fileName);
+                }
+                else
+                    return "";
+            }
+            else
+                return "";
+        }
+        else
+        {
+            return Path.Combine(config.GetValue<string>("WebStorageRoot")!, Path.Combine(General_Static_Routines.formatText(QuotationID!) + "\\Application"), fileName);
+        }
+    }
+
+    private string CreateICEAcceptanceWebPath(string fileName)
+    {
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        if (QuotationID == null)
+        {
+            if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("type", out var typeValue))
+            {
+                QuotationType = typeValue!;
+                if (QuotationType == "ICE")
+                {
+                    return Path.Combine(config.GetValue<string>("WebStorageRoot")!, Path.Combine(General_Static_Routines.formatText(newICEID!) + "\\ICEAcceptance"), fileName);
+                }
+                else if (QuotationType == "Budget")
+                {
+                    return Path.Combine(config.GetValue<string>("WebStorageRoot")!, Path.Combine(General_Static_Routines.formatText(newBQID!) + "\\ICEAcceptance"), fileName);
+                }
+                else
+                    return "";
+            }
+            else
+                return "";
+        }
+        else
+        {
+            return Path.Combine(config.GetValue<string>("WebStorageRoot")!, Path.Combine(General_Static_Routines.formatText(QuotationID!) + "\\ICEAcceptance"), fileName);
+        }
+    }
+
+    //checks whether the application form does exist
+    public async Task<bool> doesUserInfoExist(string QuotationID)
+    {
+        string tempID;
+
+        var parameters = new
+        {
+            QuotationID = QuotationID
+        };
+
+        tempID = await sql.getStringValueFromStringInput("dbo.spGetApplication", "DefaultConnection", parameters);
+
+        if (string.IsNullOrEmpty(tempID))
+        {
+            return false;
+        }
+        else
+        {
+            return true;
+        }
+    }
+
+    // Event handler for ZeroCostValueChanged event
+    private bool ZeroCostValue { get; set; } = false;
+    private decimal? dedicatedCosts, sharedCosts, preEngCosts, upstreamCosts, monopolyWorks, totalSelfBuildCosts, totalEskomBuildCosts;
+    private string? formattedDedicatedCosts, formattedSharedCosts, formattedPreEngCosts, formattedUpstreamCosts, formattedMonopolyWorks, formattedTotalSelfBuildCosts, formattedTotalEskomBuildCosts;
+
+    private void UpdateCosts()
+    {
+        if (ZeroCostValue)
+        {
+            dedicatedCosts = 0m; sharedCosts = 0m; preEngCosts = 0m; upstreamCosts = 0m; monopolyWorks = 0m;totalSelfBuildCosts = 0m;totalEskomBuildCosts = 0m;
+            formattedDedicatedCosts = FormatAsCurrency(dedicatedCosts.Value); formattedSharedCosts = FormatAsCurrency(sharedCosts.Value); formattedPreEngCosts = FormatAsCurrency(preEngCosts.Value); formattedUpstreamCosts = FormatAsCurrency(upstreamCosts.Value); formattedMonopolyWorks = FormatAsCurrency(monopolyWorks.Value); formattedTotalSelfBuildCosts = FormatAsCurrency(totalSelfBuildCosts.Value); formattedTotalEskomBuildCosts = FormatAsCurrency(totalEskomBuildCosts.Value);
+        }
+        else
+        {
+            dedicatedCosts = quotation.DedicatedCC;
+            formattedDedicatedCosts = FormatAsCurrency(dedicatedCosts ?? 0);
+        }
+    }
+
+    private void ZeroCostValueChanged(ChangeEventArgs e)
+    {
+        if(ZeroCostValue == true)
+        {
+            ZeroCostValue = false;
+            UpdateCosts();
+        }
+        else
+        {
+            ZeroCostValue = true;
+            UpdateCosts();
+        }
+
+    }
+
+    // Event handler for SubstationValueChanged event
+    private void OnTxSubstationValueChanged(string newValue)
+    {
+        // Update quotation.TxSubstation property with the newly selected value
+        selectedSubstation = newValue;
+        quotation.TxSubstation = selectedSubstation;
+    }
+
+    // Event handler for WhichSupply/ReliabilityValueChanged event
+    private void OnReliabilityValueChanged(string newValue)
+    {
+        // Update quotation.WhichSupply and quotation.Reliability property with the newly selected value
+        selectedReliability = newValue;
+        quotation.WhichSupply = selectedReliability;
+
+        if(selectedReliability == "Standard")
+        {
+            quotation.ConnReliability = "N";
+        }else if (selectedReliability == "Premium")
+        {
+            quotation.ConnReliability = "N-1";
+        }
+
+    }
+
+    // Event handler for PhasingValueChanged event
+    private void OnPhasingValueChanged(ChangeEventArgs e)
+    {
+        // Update quotation.Phasing property
+        if (Phasing == false)
+        {
+            DisablePhasingInputs = false;
+            quotation.Phasing = "Yes";
+        }
+        else
+        {
+            DisablePhasingInputs = true;
+            quotation.Phasing = "No";
+        }
+    }
+
+    // Event handler for Type of Build ValueChanged event
+    private void OnBuildValueChanged(string newValue)
+    {
+        // Update quotation.TypeofBuild and quotation.ConstructionofAssets property
+        selectedBuild = newValue;
+        quotation.TypeOfBuild = selectedBuild;
+
+        if (selectedBuild == "Eskom Build")
+        {
+            quotation.ConstructionOfAssets = "Eskom to construct assets";
+        }
+        else if (selectedBuild == "Customer Build")
+        {
+            quotation.ConstructionOfAssets = "Negotiated self-build project transferring assets to Eskom";
+        }
+        else if (selectedBuild == "Both Eskom Build and Customer Build")
+        {
+            quotation.ConstructionOfAssets = "Negotiated self-build of dedicated assets";
+        }
+
+    }
+
+    // Event handler for GAURepValueChanged event
+    private void OnGAURepValueChanged(string newValue)
+    {
+        string email;
+        // Update quotation.GAURepName property with the newly selected value
+        selectedGAURep = newValue;
+        quotation.GAURepName = selectedGAURep;
+        if (!string.IsNullOrEmpty(selectedGAURep))
+        {
+            email = selectedGAURep.Substring(selectedGAURep.IndexOf("(") + 1);
+            email = email.Substring(0, email.IndexOf(")"));
+            quotation.GAURepEmail = email;
+        }
+        // else
+        //     disableSaveButton = true;
+    }
+
+    // Event handler for ICERefValueChanged event
+    private void OnICERefValueChanged(string newValue)
+    {
+        // Update quotation.ICERef property with the newly selected value
+        selectedICERef = newValue;
+        quotation.ICERef = selectedICERef;
+        QuotationID = selectedICERef;
+    }
+
+    private string FormatAsCurrency(decimal value)
+    {
+        return value.ToString("C2", CultureInfo.CreateSpecificCulture("en-ZA"));
+    }
+
+    private async Task CreateICERef(){
+        string QuoteID = string.Empty;
+        //string yearPrefix = "2024/07";
+        //string quotationId = $"{yearPrefix}%";
+        try
+        {
+            QuoteID = quotation.CustomerApplicationDate.ToDateOnly().Year.ToString() + "/" + quotation.CustomerApplicationDate?.ToString("MM");
+
+            var latestParameters = new
+            {
+                Type = "ICE",
+                QuotationID = QuoteID
+            };
+            string ICEID = await sql.GetLatestQuotationID("dbo.spGetLatestID", "DefaultConnection", latestParameters);
+            // var dialog = await DialogService.ShowSuccessAsync(General_Static_Routines.formatText($"{QuoteID}%"));
+            //var dialog = await DialogService.ShowSuccessAsync(ICEID);
+            //return;
+            string tempNum, month, newAnnexID;
+            int num, monthNum, mon;
+
+            if (ICEID.Length > 14)
+            {
+                num = Convert.ToInt32(ICEID.Substring(8, 3)); mon = Convert.ToInt32(ICEID.Substring(5, 2));
+            }
+            else
+            {
+                num = Convert.ToInt32(ICEID.Substring(8, 2)); mon = Convert.ToInt32(ICEID.Substring(5, 2));
+            }
+
+            #region create ICE ID
+            if (mon < Convert.ToInt32(quotation.CustomerApplicationDate.ToDateOnly().Month.ToString()))
+                num = 1;
+            else
+                num = num + 1;
+
+
+            if (num <= 9)
+                tempNum = "0" + num.ToString();
+            else
+                tempNum = num.ToString();
+
+            monthNum = Convert.ToInt32(quotation.CustomerApplicationDate.ToDateOnly().Month.ToString());
+            if (monthNum <= 9)
+                month = "0" + monthNum.ToString();
+            else
+                month = monthNum.ToString();
+
+            newICEID = quotation.CustomerApplicationDate.ToDateOnly().Year.ToString() + "/" + month + "/" + tempNum + "/ICE";
+            #endregion
+        }
+        catch (Exception ex)
+        {
+            var dialog = await DialogService.ShowErrorAsync(ex.Message);
+            return;
+        }
+
+    }
+
+    private async Task AddICERecord(string newID)
+    {
+        var AddUserInfoParameters = new
+        {
+            SubmittedBy = Username,
+            title = quotation.Title,
+            Name = quotation.Name,
+            Surname = quotation.Surname,
+            UniqueNo = quotation.UniqueNo,
+            Designation = quotation.Designation,
+            Telephone = quotation.Telephone,
+            Email = quotation.Email,
+            CompanyDiv = quotation.CompanyDiv,
+            Cellphone = quotation.Cellphone,
+            PhysicalAddress = quotation.PhysicalAddress,
+            PostalAddress = quotation.PostalAddress,
+            PhysicalCode = quotation.PhysicalCode,
+            PostalCode = quotation.PostalCode,
+            Fax = quotation.Fax,
+            TypeOfQuote = "ICE",
+            ICERef = "",
+            BQAnnexNumber = "",
+            CustomerApplicationDate = quotation.CustomerApplicationDate,
+            GAURepName = quotation.GAURepName,
+            GAURepEmail = quotation.GAURepEmail,
+            QuotationID = newID
+        };
+        await sql.SaveData("dbo.spAddBQRecord", "DefaultConnection", AddUserInfoParameters);
+
+        var AddCustomerApplicationParameters = new
+        {
+            PhysicalConnYN = quotation.PhysicalConnYN,
+            ServiceReq = quotation.ServiceReq,
+            TypeOfSupply = quotation.TypeOfSupply,
+            OperatingUnit = quotation.OperatingUnit,
+            TxCustomerName = quotation.TxCustomerName,
+            CustomerApplicationDate = quotation.CustomerApplicationDate,
+            WhichSupply = quotation.WhichSupply,
+            TypeOfBuild = quotation.TypeOfBuild,
+            OtherTypeOfSupply = quotation.OtherTypeOfSupply,
+            Phasing = quotation.Phasing,
+            ProjectName = quotation.ProjectName,
+            QuotationID = newID
+        };
+        await sql.SaveData("dbo.spAddCustomerApplicationInfo", "DefaultConnection", AddCustomerApplicationParameters);
+
+        if (quotation.ServiceReq == "Load")
+        {
+            var AddLoadInfoParameters = new
+            {
+                PointOfSupply = quotation.PointOfSupply,
+                Longitude = quotation.Longitude,
+                Latitude = quotation.Latitude,
+                OtherTxConnYN = quotation.OtherTxConnYN,
+                OtherTxConn = quotation.OtherTxConn,
+                TxSubstation = quotation.TxSubstation,
+                Industrial = quotation.Industrial,
+                Mining = quotation.Mining,
+                Commercial = quotation.Commercial,
+                Rural = quotation.Rural,
+                Traction = quotation.Traction,
+                Residential = quotation.Residential,
+                OtherPerc = quotation.OtherSector,
+                Voltage = quotation.ConnVoltage,
+                SizeOfLoad = quotation.MVA,
+                SizeOfLoadMVAr = quotation.MVAr,
+                MaxLoadLifeSpan = quotation.MaxLoadLifeSpan,
+                ReqCommDate = quotation.ConnectionDate,
+                ExistCoGen = quotation.ExistingCoGenYN,
+                CoGenMVA = quotation.CoGenMVA,
+                InterConnect = quotation.InterConnectYN,
+                AnnLoadFact = quotation.AnnualLoadFactor,
+                Info = quotation.OtherInfo,
+                PowFactLoad = quotation.PowerFactor,
+                LoadTrans = quotation.LoadTransfer,
+                QuotationID = newID
+            };
+            await sql.SaveData("dbo.spAddLoadInfo", "DefaultConnection", AddLoadInfoParameters);
+
+            var AddPhasingOfLoadInfo = new
+            {
+                Year1 = quotation.Year1Load,
+                Year2 = quotation.Year2Load,
+                Year3 = quotation.Year3Load,
+                Year4 = quotation.Year4Load,
+                Year5 = quotation.Year5Load,
+                Year6 = quotation.Year6Load,
+                Year7 = quotation.Year7Load,
+                Year8 = quotation.Year8Load,
+                Year9 = quotation.Year9Load,
+                Year10 = quotation.Year10Load,
+                Year1Ind = quotation.Year1Ind,
+                QuotationID = newID
+            };
+            await sql.SaveData("dbo.spAddPhasingOfLoadInfo", "DefaultConnection", AddPhasingOfLoadInfo);
+        }
+
+        if (quotation.ServiceReq == "Generation")
+        {
+            var AddGenerationInfoParameters = new
+            {
+                ConnPoint = quotation.ConnPoint,
+                BidWindowYN = quotation.BidWindowYN,
+                ThirdPartyYN = quotation.WheelingYN,
+                ThirdParty = quotation.WheelingName,
+                PreviousRoundsYN = quotation.PreviousRoundsYN,
+                PrevRounds = quotation.PreviousRounds,
+                TargConDate = quotation.ConnectionDate,
+                Construction = quotation.ConstructionOfAssets,
+                Longitude = quotation.Longitude,
+                Latitude = quotation.Latitude,
+                Reliability = quotation.ConnReliability,
+                FMVA = quotation.MVA,
+                Wind = quotation.Wind,
+                CspTrough = quotation.CSPTrough,
+                CspTower = quotation.CSPTower,
+                PV = quotation.PV,
+                ConcentratingPV = quotation.ConcentratingPV,
+                Landfill = quotation.Landfill,
+                Biomass = quotation.Biomass,
+                Biogas = quotation.Biogas,
+                HydroSHydro = quotation.Hydro,
+                Coal = quotation.Coal,
+                Gas = quotation.Gas,
+                BESS = quotation.BESS,
+                Other = quotation.OtherTech,
+                SubstationG = quotation.TxSubstation,
+                WhichProg = quotation.WhichProg,
+                QuotationID = newID
+            };
+            await sql.SaveData("dbo.spAddGenerationInfo", "DefaultConnection", AddGenerationInfoParameters);
+
+            var AddPhasingOfLoadInfo = new
+            {
+                Year1 = quotation.Year1Load,
+                Year2 = quotation.Year2Load,
+                Year3 = quotation.Year3Load,
+                Year4 = quotation.Year4Load,
+                Year5 = quotation.Year5Load,
+                Year6 = quotation.Year6Load,
+                Year7 = quotation.Year7Load,
+                Year8 = quotation.Year8Load,
+                Year9 = quotation.Year9Load,
+                Year10 = quotation.Year10Load,
+                Year1Ind = quotation.Year1Ind,
+                QuotationID = newID
+            };
+            await sql.SaveData("dbo.spAddPhasingOfLoadInfo", "DefaultConnection", AddPhasingOfLoadInfo);
+        }
+
+        if (quotation.ServiceReq == "Network Service")
+        {
+            var AddNetworkServiceInfo = new
+            {
+                TypeOfServiceReq = quotation.NetTypeService,
+                OtherTypeOfServiceReq = quotation.NetOtherTypeService,
+                TargetDate = quotation.ConnectionDate,
+                DescOfAssets = quotation.DescOfAssets,
+                Longitude = quotation.Longitude,
+                Latitude = quotation.Latitude,
+                QuotationID = newID
+            };
+            await sql.SaveData("dbo.spAddNetworkServiceInfo", "DefaultConnection", AddNetworkServiceInfo);
+        }
+
+        var UpdateCustomerCommentsInfo = new
+        {
+            Comments = quotation.Comments,
+            QuotationID = newID
+        };
+        await sql.SaveData("dbo.spUpdateCustomerComments", "DefaultConnection", UpdateCustomerCommentsInfo);
+    }
+
+    private async Task UpdatePlannerCommentsAsync()
+    {
+        if(string.IsNullOrEmpty(quotation.PlannerComments) == false)
+        {
+            var UpdatePlannerCommentsParameters = new
+            {
+                PlannerComments = quotation.PlannerComments,
+                QuotationID = QuotationID
+            };
+            await sql.SaveData("dbo.spUpdatePlannerComments", "DefaultConnection", UpdatePlannerCommentsParameters);
+
+            var dialog = await DialogService.ShowSuccessAsync("Planner comments updated successfully.");
+            var result = await dialog.Result;
+        }
+    }
+
+    private async Task UpdateProject(string QuotationID)
+    {
+        var AddCustomerApplicationParameters = new
+        {
+            PhysicalConnYN = quotation.PhysicalConnYN,
+            ServiceReq = quotation.ServiceReq,
+            TypeOfSupply = quotation.TypeOfSupply,
+            OperatingUnit = quotation.OperatingUnit,
+            TxCustomerName = quotation.TxCustomerName,
+            CustomerApplicationDate = quotation.CustomerApplicationDate,
+            WhichSupply = quotation.WhichSupply,
+            TypeOfBuild = quotation.TypeOfBuild,
+            OtherTypeOfSupply = quotation.OtherTypeOfSupply,
+            ProjectName = quotation.ProjectName,
+            QuotationID = QuotationID
+        };
+        await sql.SaveData("dbo.spAddCustomerApplicationInfo", "DefaultConnection", AddCustomerApplicationParameters);
+
+        if (quotation.ServiceReq == "Load")
+        {
+            var AddLoadInfoParameters = new
+            {
+                PointOfSupply = quotation.PointOfSupply,
+                Longitude = quotation.Longitude,
+                Latitude = quotation.Latitude,
+                OtherTxConnYN = quotation.OtherTxConnYN,
+                OtherTxConn = quotation.OtherTxConn,
+                TxSubstation = quotation.TxSubstation,
+                Industrial = quotation.Industrial,
+                Mining = quotation.Mining,
+                Commercial = quotation.Commercial,
+                Rural = quotation.Rural,
+                Traction = quotation.Traction,
+                Residential = quotation.Residential,
+                OtherPerc = quotation.OtherSector,
+                Voltage = quotation.ConnVoltage,
+                SizeOfLoad = quotation.MVA,
+                SizeOfLoadMVAr = quotation.MVAr,
+                MaxLoadLifeSpan = quotation.MaxLoadLifeSpan,
+                ReqCommDate = quotation.ConnectionDate,
+                ExistCoGen = quotation.ExistingCoGenYN,
+                CoGenMVA = quotation.CoGenMVA,
+                InterConnect = quotation.InterConnectYN,
+                AnnLoadFact = quotation.AnnualLoadFactor,
+                Info = quotation.OtherInfo,
+                PowFactLoad = quotation.PowerFactor,
+                LoadTrans = quotation.LoadTransfer,
+                QuotationID = QuotationID
+            };
+            await sql.SaveData("dbo.spAddLoadInfo", "DefaultConnection", AddLoadInfoParameters);
+
+            var AddPhasingOfLoadInfo = new
+            {
+                Year1 = quotation.Year1Load,
+                Year2 = quotation.Year2Load,
+                Year3 = quotation.Year3Load,
+                Year4 = quotation.Year4Load,
+                Year5 = quotation.Year5Load,
+                Year6 = quotation.Year6Load,
+                Year7 = quotation.Year7Load,
+                Year8 = quotation.Year8Load,
+                Year9 = quotation.Year9Load,
+                Year10 = quotation.Year10Load,
+                Year1Ind = quotation.Year1Ind,
+                QuotationID = QuotationID
+            };
+            await sql.SaveData("dbo.spAddPhasingOfLoadInfo", "DefaultConnection", AddPhasingOfLoadInfo);
+        }
+
+        if (quotation.ServiceReq == "Generation")
+        {
+            var AddGenerationInfoParameters = new
+            {
+                ConnPoint = quotation.ConnPoint,
+                BidWindowYN = quotation.BidWindowYN,
+                ThirdPartyYN = quotation.WheelingYN,
+                ThirdParty = quotation.WheelingName,
+                PreviousRoundsYN = quotation.PreviousRoundsYN,
+                PrevRounds = quotation.PreviousRounds,
+                TargConDate = quotation.ConnectionDate,
+                Construction = quotation.ConstructionOfAssets,
+                Longitude = quotation.Longitude,
+                Latitude = quotation.Latitude,
+                Reliability = quotation.ConnReliability,
+                FMVA = quotation.MVA,
+                Wind = quotation.Wind,
+                CspTrough = quotation.CSPTrough,
+                CspTower = quotation.CSPTower,
+                PV = quotation.PV,
+                ConcentratingPV = quotation.ConcentratingPV,
+                Landfill = quotation.Landfill,
+                Biomass = quotation.Biomass,
+                Biogas = quotation.Biogas,
+                HydroSHydro = quotation.Hydro,
+                Coal = quotation.Coal,
+                Gas = quotation.Gas,
+                BESS = quotation.BESS,
+                Other = quotation.OtherTech,
+                SubstationG = quotation.TxSubstation,
+                WhichProg = quotation.WhichProg,
+                QuotationID = QuotationID
+            };
+            await sql.SaveData("dbo.spAddGenerationInfo", "DefaultConnection", AddGenerationInfoParameters);
+
+            var AddPhasingOfLoadInfo = new
+            {
+                Year1 = quotation.Year1Load,
+                Year2 = quotation.Year2Load,
+                Year3 = quotation.Year3Load,
+                Year4 = quotation.Year4Load,
+                Year5 = quotation.Year5Load,
+                Year6 = quotation.Year6Load,
+                Year7 = quotation.Year7Load,
+                Year8 = quotation.Year8Load,
+                Year9 = quotation.Year9Load,
+                Year10 = quotation.Year10Load,
+                Year1Ind = quotation.Year1Ind,
+                QuotationID = QuotationID
+            };
+            await sql.SaveData("dbo.spAddPhasingOfLoadInfo", "DefaultConnection", AddPhasingOfLoadInfo);
+        }
+
+        if (quotation.ServiceReq == "Network Service")
+        {
+            var AddNetworkServiceInfo = new
+            {
+                TypeOfServiceReq = quotation.NetTypeService,
+                OtherTypeOfServiceReq = quotation.NetOtherTypeService,
+                TargetDate = quotation.ConnectionDate,
+                DescOfAssets = quotation.DescOfAssets,
+                Longitude = quotation.Longitude,
+                Latitude = quotation.Latitude,
+                QuotationID = QuotationID
+            };
+            await sql.SaveData("dbo.spAddNetworkServiceInfo", "DefaultConnection", AddNetworkServiceInfo);
+        }
+
+        var UpdateCustomerCommentsInfo = new
+        {
+            Comments = quotation.Comments,
+            QuotationID = QuotationID
+        };
+        await sql.SaveData("dbo.spUpdateCustomerComments", "DefaultConnection", UpdateCustomerCommentsInfo);
+    }
+
+    private async Task CreateBQRef(){
+        string QuoteID = string.Empty;
+        string tempNum, month, annexLetter, bqAnnex;
+        int num, monthNum, mon, annexNum;
+        QuoteID = quotation.CustomerApplicationDate.ToDateOnly().Year.ToString() + "/" + quotation.CustomerApplicationDate?.ToString("MM");
+        var latestParameters = new
+        {
+            Type = "Budget",
+            QuotationID = QuoteID
+        };
+        string BQID = await sql.GetLatestQuotationID("dbo.spGetLatestID", "DefaultConnection", latestParameters);
+        if (BQID != null)
+        {
+            if (BQID.Length > 13)
+            {
+                num = Convert.ToInt32(BQID.Substring(8, 3)); mon = Convert.ToInt32(BQID.Substring(5, 2));
+            }
+            else
+            {
+                num = Convert.ToInt32(BQID.Substring(8, 2)); mon = Convert.ToInt32(BQID.Substring(5, 2));
+            }
+        }
+        else
+        {
+            num = 0;
+            mon = 0;
+        }
+
+        #region create BQ ID
+        if (mon < Convert.ToInt32(quotation.CustomerApplicationDate.ToDateOnly().Month.ToString()))
+            num = 1;
+        else
+            num = num + 1;
+
+
+        if (num <= 9)
+            tempNum = "0" + num.ToString();
+        else
+            tempNum = num.ToString();
+
+        monthNum = Convert.ToInt32(quotation.CustomerApplicationDate.ToDateOnly().Month.ToString());
+        if (monthNum <= 9)
+            month = "0" + monthNum.ToString();
+        else
+            month = monthNum.ToString();
+
+        newBQID = quotation.CustomerApplicationDate.ToDateOnly().Year.ToString() + "/" + month + "/" + tempNum + "/BQ";
+        #endregion
+
+        #region create BQ Annex ID
+        // annexNum = annexNum + 1;
+
+        // newAnnexID = annexLetter + annexNum.ToString();
+        #endregion
+
+        // var dialog = await DialogService.ShowSuccessAsync(newBQID);
+        // return;
+    }
+
+    private async Task AddBQRecord(string newID, string newAnnexID)
+    {
+        var AddUserInfoParameters = new
+        {
+            SubmittedBy = Username,
+            Title = quotation.Title,
+            Name = quotation.Name,
+            Surname = quotation.Surname,
+            UniqueNo = quotation.UniqueNo,
+            Designation = quotation.Designation,
+            Telephone = quotation.Telephone,
+            Email = quotation.Email,
+            CompanyDiv = quotation.CompanyDiv,
+            Cellphone = quotation.Cellphone,
+            PhysicalAddress = quotation.PhysicalAddress,
+            PostalAddress = quotation.PostalAddress,
+            PhysicalCode = quotation.PhysicalCode,
+            PostalCode = quotation.PostalCode,
+            Fax = quotation.Fax,
+            TypeOfQuote = "Budget",
+            ICERef = QuotationID,
+            BQAnnexNumber = newAnnexID,
+            CustomerApplicationDate = quotation.CustomerApplicationDate,
+            GAURepName = quotation.GAURepName,
+            GAURepEmail = quotation.GAURepEmail,
+            QuotationID = newID
+        };
+        await sql.SaveData("dbo.spAddBQRecord", "DefaultConnection", AddUserInfoParameters);
+
+        var AddCustomerApplicationParameters = new
+        {
+            PhysicalConnYN = quotation.PhysicalConnYN,
+            ServiceReq = quotation.ServiceReq,
+            TypeOfSupply = quotation.TypeOfSupply,
+            OperatingUnit = quotation.OperatingUnit,
+            TxCustomerName = quotation.TxCustomerName,
+            CustomerApplicationDate = quotation.CustomerApplicationDate,
+            WhichSupply = quotation.WhichSupply,
+            TypeOfBuild = quotation.TypeOfBuild,
+            OtherTypeOfSupply = quotation.OtherTypeOfSupply,
+            Phasing = quotation.Phasing,
+            ProjectName = quotation.ProjectName,
+            QuotationID = newID
+        };
+        await sql.SaveData("dbo.spAddCustomerApplicationInfo", "DefaultConnection", AddCustomerApplicationParameters);
+
+        if (quotation.ServiceReq == "Load")
+        {
+            var AddLoadInfoParameters = new
+            {
+                PointOfSupply = quotation.PointOfSupply,
+                Longitude = quotation.Longitude,
+                Latitude = quotation.Latitude,
+                OtherTxConnYN = quotation.OtherTxConnYN,
+                OtherTxConn = quotation.OtherTxConn,
+                TxSubstation = quotation.TxSubstation,
+                Industrial = quotation.Industrial,
+                Mining = quotation.Mining,
+                Commercial = quotation.Commercial,
+                Rural = quotation.Rural,
+                Traction = quotation.Traction,
+                Residential = quotation.Residential,
+                OtherPerc = quotation.OtherSector,
+                Voltage = quotation.ConnVoltage,
+                SizeOfLoad = quotation.MVA,
+                SizeOfLoadMVAr = quotation.MVAr,
+                MaxLoadLifeSpan = quotation.MaxLoadLifeSpan,
+                ReqCommDate = quotation.ConnectionDate,
+                ExistCoGen = quotation.ExistingCoGenYN,
+                CoGenMVA = quotation.CoGenMVA,
+                InterConnect = quotation.InterConnectYN,
+                AnnLoadFact = quotation.AnnualLoadFactor,
+                Info = quotation.OtherInfo,
+                PowFactLoad = quotation.PowerFactor,
+                LoadTrans = quotation.LoadTransfer,
+                QuotationID = newID
+            };
+            await sql.SaveData("dbo.spAddLoadInfo", "DefaultConnection", AddLoadInfoParameters);
+
+            var AddPhasingOfLoadInfo = new
+            {
+                Year1 = quotation.Year1Load,
+                Year2 = quotation.Year2Load,
+                Year3 = quotation.Year3Load,
+                Year4 = quotation.Year4Load,
+                Year5 = quotation.Year5Load,
+                Year6 = quotation.Year6Load,
+                Year7 = quotation.Year7Load,
+                Year8 = quotation.Year8Load,
+                Year9 = quotation.Year9Load,
+                Year10 = quotation.Year10Load,
+                Year1Ind = quotation.Year1Ind,
+                QuotationID = newID
+            };
+            await sql.SaveData("dbo.spAddPhasingOfLoadInfo", "DefaultConnection", AddPhasingOfLoadInfo);
+        }
+
+        if (quotation.ServiceReq == "Generation")
+        {
+            var AddGenerationInfoParameters = new
+            {
+                ConnPoint = quotation.ConnPoint,
+                BidWindowYN = quotation.BidWindowYN,
+                ThirdPartyYN = quotation.WheelingYN,
+                ThirdParty = quotation.WheelingName,
+                PreviousRoundsYN = quotation.PreviousRoundsYN,
+                PrevRounds = quotation.PreviousRounds,
+                TargConDate = quotation.ConnectionDate,
+                Construction = quotation.ConstructionOfAssets,
+                Longitude = quotation.Longitude,
+                Latitude = quotation.Latitude,
+                Reliability = quotation.ConnReliability,
+                FMVA = quotation.MVA,
+                Wind = quotation.Wind,
+                CspTrough = quotation.CSPTrough,
+                CspTower = quotation.CSPTower,
+                PV = quotation.PV,
+                ConcentratingPV = quotation.ConcentratingPV,
+                Landfill = quotation.Landfill,
+                Biomass = quotation.Biomass,
+                Biogas = quotation.Biogas,
+                HydroSHydro = quotation.Hydro,
+                Coal = quotation.Coal,
+                Gas = quotation.Gas,
+                BESS = quotation.BESS,
+                Other = quotation.OtherTech,
+                SubstationG = quotation.TxSubstation,
+                WhichProg = quotation.WhichProg,
+                QuotationID = newID
+            };
+            await sql.SaveData("dbo.spAddGenerationInfo", "DefaultConnection", AddGenerationInfoParameters);
+
+            var AddPhasingOfLoadInfo = new
+            {
+                Year1 = quotation.Year1Load,
+                Year2 = quotation.Year2Load,
+                Year3 = quotation.Year3Load,
+                Year4 = quotation.Year4Load,
+                Year5 = quotation.Year5Load,
+                Year6 = quotation.Year6Load,
+                Year7 = quotation.Year7Load,
+                Year8 = quotation.Year8Load,
+                Year9 = quotation.Year9Load,
+                Year10 = quotation.Year10Load,
+                Year1Ind = quotation.Year1Ind,
+                QuotationID = newID
+            };
+            await sql.SaveData("dbo.spAddPhasingOfLoadInfo", "DefaultConnection", AddPhasingOfLoadInfo);
+        }
+
+        if (quotation.ServiceReq == "Network Service")
+        {
+            var AddNetworkServiceInfo = new
+            {
+                TypeOfServiceReq = quotation.NetTypeService,
+                OtherTypeOfServiceReq = quotation.NetOtherTypeService,
+                TargetDate = quotation.ConnectionDate,
+                DescOfAssets = quotation.DescOfAssets,
+                Longitude = quotation.Longitude,
+                Latitude = quotation.Latitude,
+                QuotationID = newID
+            };
+            await sql.SaveData("dbo.spAddNetworkServiceInfo", "DefaultConnection", AddNetworkServiceInfo);
+        }
+
+        var UpdateCustomerCommentsInfo = new
+        {
+            Comments = quotation.Comments,
+            QuotationID = newID
+        };
+        await sql.SaveData("dbo.spUpdateCustomerComments", "DefaultConnection", UpdateCustomerCommentsInfo);
+    }
+
+    private void ConvertDecimaltoDMS(){
+        if (quotation.ServiceReq == "Load")
+        {
+            // convert Decimal Longitude to DMS
+            string longitude = quotation.Longitude;
+
+            if (!string.IsNullOrEmpty(longitude) && longitude != "0" && longitude.Contains("."))
+            {
+                // Extract degrees
+                double degrees = double.Parse(longitude.Substring(0, longitude.IndexOf(".")), CultureInfo.InvariantCulture);
+
+                // Extract minutes and seconds
+                string decimalPart = longitude.Substring(longitude.IndexOf(".") + 1);
+                double leftOver = double.Parse("0." + decimalPart, CultureInfo.InvariantCulture) * 60;
+
+                double minutes = Math.Floor(leftOver);
+                double seconds = (leftOver - minutes) * 60;
+
+                // Limit the seconds to two decimal places
+                seconds = Math.Round(seconds, 2);
+
+                // Assign to output variables
+                LEDeg = degrees;
+                LEMin = minutes;
+                LESec = seconds;
+            }
+            else
+            {
+                LEDeg = 0;
+                LEMin = 0;
+                LESec = 0;
+            }
+
+            // convert Decimal Latitude to DMS
+            string latitude = quotation.Latitude;
+
+            if (!string.IsNullOrEmpty(latitude) && latitude != "-0" && latitude.Contains("."))
+            {
+                // Extract degrees
+                double latDegrees = double.Parse(latitude.Substring(0, latitude.IndexOf(".")), CultureInfo.InvariantCulture);
+
+                // Extract minutes and seconds
+                string decimalPart = latitude.Substring(latitude.IndexOf(".") + 1);
+                double left = double.Parse("0." + decimalPart, CultureInfo.InvariantCulture) * 60;
+
+                double latMinutes = Math.Floor(left);
+                double latSeconds = (left - latMinutes) * 60;
+
+                // Limit the seconds to two decimal places
+                latSeconds = Math.Round(latSeconds, 2);
+
+                // Assign to output variables
+                LSDeg = latDegrees;
+                LSMin = latMinutes;
+                LSSec = latSeconds;
+            }
+            else
+            {
+                LSDeg = 0;
+                LSMin = 0;
+                LSSec = 0;
+            }
+        }
+        else if (quotation.ServiceReq == "Generation")
+        {
+            // convert Decimal Longitude to DMS
+            string longitude = quotation.Longitude;
+
+            if (!string.IsNullOrEmpty(longitude) && longitude != "0" && longitude.Contains("."))
+            {
+                // Extract degrees
+                double degrees = double.Parse(longitude.Substring(0, longitude.IndexOf(".")), CultureInfo.InvariantCulture);
+
+                // Extract minutes and seconds
+                string decimalPart = longitude.Substring(longitude.IndexOf(".") + 1);
+                double leftOver = double.Parse("0." + decimalPart, CultureInfo.InvariantCulture) * 60;
+
+                double minutes = Math.Floor(leftOver);
+                double seconds = (leftOver - minutes) * 60;
+
+                // Limit the seconds to two decimal places
+                seconds = Math.Round(seconds, 2);
+
+                // Assign to output variables
+                EDeg = degrees;
+                EMin = minutes;
+                ESec = seconds;
+            }
+            else
+            {
+                // Default values if the longitude is invalid
+                EDeg = 0;
+                EMin = 0;
+                ESec = 0;
+            }
+
+            // convert Decimal Latitude to DMS
+            string latitude = quotation.Latitude;
+
+            if (!string.IsNullOrEmpty(latitude) && latitude != "-0" && latitude.Contains("."))
+            {
+                // Extract degrees
+                double latDegrees = double.Parse(latitude.Substring(0, latitude.IndexOf(".")), CultureInfo.InvariantCulture);
+
+                // Extract minutes and seconds
+                string decimalPart = latitude.Substring(latitude.IndexOf(".") + 1);
+                double left = double.Parse("0." + decimalPart, CultureInfo.InvariantCulture) * 60;
+
+                double latMinutes = Math.Floor(left);
+                double latSeconds = (left - latMinutes) * 60;
+
+                // Limit the seconds to two decimal places
+                latSeconds = Math.Round(latSeconds, 2);
+
+                // Assign to output variables
+                SDeg = latDegrees;
+                SMin = latMinutes;
+                SSec = latSeconds;
+            }
+            else
+            {
+                // Default values if the latitude is invalid
+                SDeg = 0;
+                SMin = 0;
+                SSec = 0;
+            }
+
+        }
+        else if (quotation.ServiceReq == "Network Service")
+        {
+            // convert Decimal Longitude to DMS
+            string longitude = quotation.Longitude;
+
+            if (!string.IsNullOrEmpty(longitude) && longitude != "0" && longitude.Contains("."))
+            {
+                // Extract degrees
+                double degrees = double.Parse(longitude.Substring(0, longitude.IndexOf(".")), CultureInfo.InvariantCulture);
+
+                // Extract minutes and seconds
+                string decimalPart = longitude.Substring(longitude.IndexOf(".") + 1);
+                double leftOver = double.Parse("0." + decimalPart, CultureInfo.InvariantCulture) * 60;
+
+                double minutes = Math.Floor(leftOver);
+                double seconds = (leftOver - minutes) * 60;
+
+                // Limit the seconds to two decimal places
+                seconds = Math.Round(seconds, 2);
+
+                // Assign to output variables
+                ENDeg = degrees;
+                ENMin = minutes;
+                ENSec = seconds;
+            }
+            else
+            {
+                ENDeg = 0;
+                ENMin = 0;
+                ENSec = 0;
+            }
+
+            // convert Decimal Latitude to DMS
+            string latitude = quotation.Latitude;
+
+            if (!string.IsNullOrEmpty(latitude) && latitude != "-0" && latitude.Contains("."))
+            {
+                // Extract degrees
+                double latDegrees = double.Parse(latitude.Substring(0, latitude.IndexOf(".")), CultureInfo.InvariantCulture);
+
+                // Extract minutes and seconds
+                string decimalPart = latitude.Substring(latitude.IndexOf(".") + 1);
+                double left = double.Parse("0." + decimalPart, CultureInfo.InvariantCulture) * 60;
+
+                double latMinutes = Math.Floor(left);
+                double latSeconds = (left - latMinutes) * 60;
+
+                // Limit the seconds to two decimal places
+                latSeconds = Math.Round(latSeconds, 2);
+
+                // Assign to output variables
+                SNDeg = latDegrees;
+                SNMin = latMinutes;
+                SNSec = latSeconds;
+            }
+            else
+            {
+                SNDeg = 0;
+                SNMin = 0;
+                SNSec = 0;
+            }
+        }
+    }
+
+    private void ConvertDMStoDecimal()
+    {
+        if (quotation.ServiceReq == "Load")
+        {
+            // convert DMS Latutude to Decimal
+            LSMin = LSMin / 60;
+            LSSec = LSSec / 3600;
+            double totDeg = LSMin + LSSec;
+            totLatDeg = totDeg + LSDeg;
+            quotation.Latitude = totLatDeg.ToString();
+
+            // convert DMS Longitude to Decimal
+            LEMin = LEMin / 60;
+            LESec = LESec / 3600;
+            double totLDeg = LEMin + LESec;
+            totLongDeg = totLDeg + LEDeg;
+            quotation.Longitude = totLongDeg.ToString();
+        }
+        else if (quotation.ServiceReq == "Generation")
+        {
+            // convert DMS Latutude to Decimal
+            SMin = SMin / 60;
+            SSec = SSec / 3600;
+            double totDeg = SMin + SSec;
+            totLatDeg = totDeg + SDeg;
+            quotation.Latitude = totLatDeg.ToString();
+
+            // convert DMS Longitude to Decimal
+            EMin = EMin / 60;
+            ESec = ESec / 3600;
+            double totLDeg = EMin + ESec;
+            totLongDeg = totLDeg + EDeg;
+            quotation.Longitude = totLongDeg.ToString();
+        }
+        else if (quotation.ServiceReq == "Network Service")
+        {
+            // convert DMS Latutude to Decimal
+            SNMin = SNMin / 60;
+            SNSec = SNSec / 3600;
+            double totDeg = SNMin + SNSec;
+            totLatDeg = totDeg + SNDeg;
+            quotation.Latitude = totLatDeg.ToString();
+
+            // convert DMS Longitude to Decimal
+            ENMin = ENMin / 60;
+            ENSec = ENSec / 3600;
+            double totLDeg = ENMin + ENSec;
+            totLongDeg = totLDeg + ENDeg;
+            quotation.Longitude = totLongDeg.ToString();
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        string to, cc, subject, submittedBy;
+
+        if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("type", out var typeValue))
+        {
+            QuotationType = typeValue!;
+            if (SubmitButtonText == "Submit")
+            {
+                if (ShowGeneration == true)
+                {
+                    submitErrors.Clear();
+                    if (string.IsNullOrEmpty(quotation.Programme))
+                    {
+                        submitErrors.Add("The Programme field is Required");
+                    }
+                    // if (string.IsNullOrEmpty(quotation.BidWindowYN))
+                    // {
+                    //     submitErrors.Add("The BidWindowYN field is Required");
+                    // }
+                    if (quotation.MVA == null)
+                    {
+                        submitErrors.Add("The MVA field is Required");
+                    }
+                    if (string.IsNullOrEmpty(quotation.WheelingYN))
+                    {
+                        submitErrors.Add("The WheelingYN field is Required");
+                    }
+                    if (quotation.ConnectionDate == null)
+                    {
+                        submitErrors.Add("The ConnectionDate field is Required");
+                    }
+                    if (string.IsNullOrEmpty(quotation.ConnPoint))
+                    {
+                        submitErrors.Add("The ConnPoint field is Required");
+                    }
+                    if (string.IsNullOrEmpty(quotation.PreviousRoundsYN))
+                    {
+                        submitErrors.Add("The PreviousRoundsYN field is Required");
+                    }
+                    if (string.IsNullOrEmpty(quotation.ConstructionOfAssets))
+                    {
+                        submitErrors.Add("The ConstructionOfAssets field is Required");
+                    }
+                    if (string.IsNullOrEmpty(quotation.ConnReliability))
+                    {
+                        submitErrors.Add("The ConnReliability field is Required");
+                    }
+                    if (string.IsNullOrEmpty(quotation.TxSubstation))
+                    {
+                        submitErrors.Add("The TxSubstation field is Required");
+                    }
+
+                    if (ShowPhasing)
+                    {
+                        if (string.IsNullOrEmpty(quotation.Year1Ind))
+                        {
+                            submitErrors.Add("The Year1Ind field is Required");
+                        }
+                    }
+                    if (quotation.Wind == 0 && quotation.CSPTrough == 0 && quotation.CSPTower == 0 && quotation.PV == 0 && quotation.ConcentratingPV == 0 && quotation.Landfill == 0 && quotation.Biomass == 0 && quotation.Biogas == 0 && quotation.Hydro == 0 && quotation.Coal == 0 && quotation.Gas == 0 && quotation.BESS == 0 && quotation.OtherTech == 0)
+                    {
+                        submitErrors.Add("Enter a value greater than zero for atleast one type of Technology");
+                    }
+
+                    if (Phasing)
+                    {
+                        if (quotation.Year1Load == 0 && quotation.Year2Load == 0 && quotation.Year3Load == 0 && quotation.Year3Load == 0 && quotation.Year4Load == 0 && quotation.Year5Load == 0 && quotation.Year6Load == 0 && quotation.Year7Load == 0 && quotation.Year8Load == 0 && quotation.Year9Load == 0 && quotation.Year10Load == 0)
+                        {
+                            submitErrors.Add("Enter a value greater than zero for atleast one Year of Aditional Load");
+                        }
+                    }
+                    if (SMin == 0 && SSec == 0 && SDeg == 0)
+                    {
+                        submitErrors.Add("Enter a value greater than zero for Latitude");
+                    }
+                    if (EMin == 0 && ESec == 0 && EDeg == 0)
+                    {
+                        submitErrors.Add("Enter a value greater than zero for Longitude");
+                    }
+                    if (uploadedFiles == null || uploadedFiles.Count() <= 0)
+                    {
+                        submitErrors.Add("Please make sure supporting documents are uploaded to continue.");
+                    }                    
+                }
+                else if (ShowLoad == true)
+                {
+                    submitErrors.Clear();
+                    if (string.IsNullOrEmpty(quotation.PointOfSupply))
+                    {
+                        submitErrors.Add("The PointOfSupply field is Required");
+                    }
+                    if (string.IsNullOrEmpty(quotation.OtherTxConnYN))
+                    {
+                        submitErrors.Add("The OtherTxConnYN field is Required");
+                    }
+                    if (string.IsNullOrEmpty(quotation.TxSubstation))
+                    {
+                        submitErrors.Add("The TxSubstation field is Required");
+                    }
+                    if (string.IsNullOrEmpty(quotation.LoadTransfer))
+                    {
+                        submitErrors.Add("The LoadTransfer field is Required");
+                    }
+                    if (quotation.ConnVoltage == null)
+                    {
+                        submitErrors.Add("The ConnVoltage field is Required");
+                    }
+                    if (quotation.MVA == null)
+                    {
+                        submitErrors.Add("The MVA field is Required");
+                    }
+                    if (quotation.MaxLoadLifeSpan == null)
+                    {
+                        submitErrors.Add("The MaxLoadLifeSpan field is Required");
+                    }
+                    if (quotation.ConnectionDate == null)
+                    {
+                        submitErrors.Add("The ConnectionDate field is Required");
+                    }
+                    if (string.IsNullOrEmpty(quotation.ExistingCoGenYN))
+                    {
+                        submitErrors.Add("The ExistingCoGenYN field is Required");
+                    }
+                    if (string.IsNullOrEmpty(quotation.InterConnectYN))
+                    {
+                        submitErrors.Add("The InterConnectYN field is Required");
+                    }
+                    if (quotation.CoGenMVA == null)
+                    {
+                        submitErrors.Add("The CoGenMVA field is Required");
+                    }
+                    if (quotation.AnnualLoadFactor == null)
+                    {
+                        submitErrors.Add("The AnnualLoadFactor field is Required");
+                    }
+                    if (quotation.PowerFactor == null)
+                    {
+                        submitErrors.Add("The PowerFactor field is Required");
+                    }
+                    if (string.IsNullOrEmpty(quotation.OtherInfo))
+                    {
+                        submitErrors.Add("The OtherInfo field is Required");
+                    }
+
+                    if (ShowPhasing)
+                    {
+                        if (string.IsNullOrEmpty(quotation.Year1Ind))
+                        {
+                            submitErrors.Add("The Year1Ind field is Required");
+                        }
+                    }
+                    if (quotation.Industrial + quotation.Mining + quotation.Commercial + quotation.Rural + quotation.Traction + quotation.Residential + quotation.OtherSector != 100)
+                    {
+                        submitErrors.Add("The Total value for all Sectors must add up to 100%");
+                    }
+
+                    if (Phasing)
+                    {
+                        if (quotation.Year1Load == 0 && quotation.Year2Load == 0 && quotation.Year3Load == 0 && quotation.Year3Load == 0 && quotation.Year4Load == 0 && quotation.Year5Load == 0 && quotation.Year6Load == 0 && quotation.Year7Load == 0 && quotation.Year8Load == 0 && quotation.Year9Load == 0 && quotation.Year10Load == 0)
+                        {
+                            submitErrors.Add("Enter a value greater than zero for atleast one Year of Aditional Load");
+                        }
+                    }
+                    if (LSMin == 0 && LSSec == 0 && LSDeg == 0)
+                    {
+                        submitErrors.Add("Enter a value greater than zero for Latitude");
+                    }
+                    if (LEMin == 0 && LESec == 0 && LEDeg == 0)
+                    {
+                        submitErrors.Add("Enter a value greater than zero for Longitude");
+                    }
+                    if (uploadedFiles == null || uploadedFiles.Count() <= 0)
+                    {
+                        submitErrors.Add("Please make sure supporting documents are uploaded to continue.");
+                    }
+                }
+                else if (ShowNetworkService == true)
+                {
+                    submitErrors.Clear();
+                    if (string.IsNullOrEmpty(quotation.NetTypeService))
+                    {
+                        submitErrors.Add("The NetTypeService field is Required");
+                    }
+                    if (quotation.ConnectionDate == null)
+                    {
+                        submitErrors.Add("The ConnectionDate field is Required");
+                    }
+                    if (string.IsNullOrEmpty(quotation.DescOfAssets))
+                    {
+                        submitErrors.Add("The DescOfAssets field is Required");
+                    }
+                    if (SNMin == 0 && SNSec == 0 && SNDeg == 0)
+                    {
+                        submitErrors.Add("Enter a value greater than zero for Latitude");
+                    }
+                    if (ENMin == 0 && ENSec == 0 && ENDeg == 0)
+                    {
+                        submitErrors.Add("Enter a value greater than zero for Longitude");
+                    }
+                    if (uploadedFiles == null || uploadedFiles.Count() <= 0)
+                    {
+                        submitErrors.Add("Please make sure supporting documents are uploaded to continue.");
+                    }
+                }
+
+                if (submitErrors.Count > 0)
+                {
+                    return;
+                }
+                else
+                {
+                    ConvertDMStoDecimal();
+                    if (QuotationType == "ICE")
+                    {
+                        await AddICERecord(newICEID);
+
+                        #region send email to submitter and Business Support for new ICE
+                        try
+                        {
+                            // send email notification to Customer
+                            to = EskomUserInfo.EMAILADDRESS + ";" + quotation.GAURepEmail;
+                            //to = "simamamf@eskom.co.za";
+                            cc = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za;MlungwAK@ntcsa.co.za";
+                            subject = "TEST EMAIL: Application for Indicative Cost Estimate Received. Reference Number - " + newICEID;
+                            string body = "<span style='font-family:Calibri;'>Dear Customer, <br /><br />Your request has been successfully received.  The request should be allocated to a Planner within the next 2 days.<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnections/frmCapture.aspx?Id=" + newICEID + "&type=Budget&new=O&InAs=S'>click here</a> to view it.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                            emailService.SendEmail(to, cc, subject, body);
+
+                            // send email to Business Support
+                            to = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za;MlungwAK@ntcsa.co.za";
+                            //cc = "simamamf@eskom.co.za;khumallk@eskom.co.za";
+                            subject = "TEST EMAIL: Application for Indicative Cost Estimate Received. Reference Number - " + newICEID;
+                            body = "<span style='font-family:Calibri;'><b>New Request Received</b><br /><br />You have a new request to attend to.  You are required to Allocate the request within 2 days.<br /><br /><a href='http://mp2vmsd212.elec.eskom.co.za:8090/BusinessSupport'>Go to Workspace</a>.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                            emailService.SendEmail(to, cc, subject, body);
+                        }
+                        catch (Exception ex)
+                        {
+                            var emailErrorDialog = await DialogService.ShowErrorAsync("Your request has been received, however, there was an error sending the email notification. Error Message: " + ex.Message + ". No further action is required. The request will appear in your WorkSpace.");
+                            return;
+                        }
+                        #endregion
+                    }
+                    else if (QuotationType == "Budget")
+                    {
+                        await AddBQRecord(newBQID, newAnnexID);
+
+                        #region send email to submitter and Business Support for new BQ
+                        try
+                        {
+                            // send email notification to Customer
+                            to = EskomUserInfo.EMAILADDRESS + ";" + quotation.GAURepEmail;
+                            //to = "simamamf@eskom.co.za";
+                            cc = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za;MlungwAK@ntcsa.co.za";
+                            subject = "TEST EMAIL: Application for Budget Quotation Received. Reference Number - " + newBQID;
+                            string body = "<span style='font-family:Calibri;'>Dear Customer, <br /><br />Your request has been successfully received.  The request should be allocated to a Planner within the next 2 days.<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za:8090/quotation-form/" + newBQID + "?InAs=S&type=Budget'>click here</a> to view it.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                            emailService.SendEmail(to, cc, subject, body);
+
+                            // send email to Business Support
+                            to = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za;MlungwAK@ntcsa.co.za";
+                            //cc = "simamamf@eskom.co.za;khumallk@eskom.co.za";
+                            subject = "TEST EMAIL: Application for Budget Quotation Received. Reference Number - " + newBQID;
+                            body = "<span style='font-family:Calibri;'><b>New Request Received</b><br /><br />You have a new request to attend to.  You are required to Allocate the request within 2 days.<br /><br /><a href='http://mp2vmsd212.elec.eskom.co.za:8090/BusinessSupport'>Go to Workspace</a>.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                            emailService.SendEmail(to, cc, subject, body);
+                        }
+                        catch (Exception ex)
+                        {
+                            var emailErrorDialog = await DialogService.ShowErrorAsync("Your request has been received, however, there was an error sending the email notification. Error Message: " + ex.Message + ". No further action is required. The request will appear in your WorkSpace.");
+                            return;
+                        }
+                        #endregion
+                    }
+                }
+            }
+            else if (SubmitButtonText == "Update")
+            {
+                await UpdateProject(quotation.QuotationID);
+
+                #region send email to Business Support / Planner
+                try
+                {
+                    // send email to Planner
+                    var parameters = new
+                    {
+                        PlannerName = quotation.TransmissionPlanner
+                    };
+
+                    to = await sql.getStringValueFromStringInput("dbo.spGetPlannerUsername", "DefaultConnection", parameters) + "@ntcsa.co.za";
+                    cc = "";
+                    subject = "TEST EMAIL: Project Information Update: " + quotation.ProjectName + ". Reference Number - " + quotation.QuotationID;
+                    string body = "<span style='font-family:Calibri;'><b>New Information Updated</b><br /><br />New information has been updated by the Customer.<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za:8090/quotation-form/" + quotation.QuotationID + "?InAs=P&type=" + quotation.TypeOfQuote.ToUpper() + "'>click here</a> to view it.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                    emailService.SendEmail(to, cc, subject, body);
+
+                    // send email to Business Support / Planner
+                    to = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za;MlungwAK@ntcsa.co.za";
+                    //cc = "simamamf@eskom.co.za;khumallk@eskom.co.za";
+                    subject = "TEST EMAIL: Project Information Update: " + quotation.ProjectName + ". Reference Number - " + quotation.QuotationID;
+                    body = "<span style='font-family:Calibri;'><b>New Information Updated</b><br /><br />New information has been updated by the Customer.<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za:8090/quotation-form/" + quotation.QuotationID + "?InAs=BS&type=" + quotation.TypeOfQuote.ToUpper() + "'>click here</a> to view it.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                    emailService.SendEmail(to, "", subject, body);
+                }
+                catch (Exception ex)
+                {
+                    var emailErrorDialog = await DialogService.ShowErrorAsync("Your request has been received, however, there was an error sending the email notification. Error Message: " + ex.Message + ". No further action is required. The request will appear in your WorkSpace.");
+                    return;
+                }
+                #endregion
+            }
+
+            var dialog = await DialogService.ShowSuccessAsync("Your request has been submitted successfully.");
+            var result = await dialog.Result;
+
+            // Navigate to Customers page after the dialog
+            if (!result.Cancelled)
+            {
+                Navigation.NavigateTo("/Customers");
+            }
+            else { Navigation.NavigateTo("/Customers"); }
+        }
+    }
+}

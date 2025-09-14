@@ -1,0 +1,822 @@
+﻿@page "/Customers"
+
+@inject IDbContextFactory<DataContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IDialogService DialogService
+@inject EmailService emailService
+@inject ISqlDataAccess sql
+@inject IConfiguration _config
+
+@rendermode InteractiveServer
+<FluentStack>
+<h3>My Submtted Requests</h3>
+<FluentSpacer />
+    <FluentAnchor Href="@CreateEncodedUrl("", "S", "ICE")" Appearance="Appearance.Accent" IconStart="@(new Icons.Regular.Size24.Add().WithColor(Color.Lightweight))">New ICE</FluentAnchor>
+    <FluentAnchor Href="@CreateEncodedUrl("", "S", "Budget")" Appearance="Appearance.Outline" IconStart="@(new Icons.Regular.Size24.Add().WithColor(Color.Success))">New BQ</FluentAnchor>
+</FluentStack>
+<!-- #region Grid for New Applications -->
+@if (NewApplications == null || !NewApplications.Any())
+{
+    <div><p>No New projects to display</p></div>
+}
+else
+{
+    <FluentGrid Justify="JustifyContent.Center" Style="margin-top:20px;margin-bottom:20px;">
+        <FluentGridItem Style="border:1px solid #ddd; border-radius:5px" xs="12">
+            
+                <FluentLabel Typo="Typography.PaneHeader">
+                    New Quotation Requests
+                </FluentLabel>
+            <FluentDataGrid Items="@NewFilteredItems" ResizableColumns=true Pagination="@NewPagination">
+                <PropertyColumn Property="@(n => n.QuotationID)" Sortable="true" Style="width:200px;" Title="Quotation ID" InitialSortDirection="SortDirection.Descending" IsDefaultSortColumn="true" />
+                <PropertyColumn Property="@(n => n.ProjectName)" Sortable="true" Style="width:350px;" Tooltip="true" Title="Project Name">
+                    <ColumnOptions>
+                        <div class="search-box">
+                            <FluentSearch type="search" Autofocus=true @bind-Value=NewPnameFilter @oninput="HandleNewProjectFilter" @bind-Value:after="HandleNewClear" Placeholder="Project name..." />
+                        </div>
+                    </ColumnOptions>
+                </PropertyColumn>
+                <PropertyColumn Property="@(n => n.TypeOfQuote)" Sortable="true" Style="width:100px;" Title="Type" />
+                <PropertyColumn Property="@(n => n.ServiceReq)" Sortable="true" Style="width:150px;" Title="Service Required" />
+                <PropertyColumn Property="@(n => n.TxSubstation)" Sortable="true" Style="width:150px;" Title="Substation" />
+                <PropertyColumn Property="@(n => n.Days)" Sortable="true" Style="width:80px;" />
+                <TemplateColumn Title="View" Align="Align.End" Style="text-align:center;width:90px;">
+                    <FluentAnchor Href="@CreateEncodedUrl(context.QuotationID!, "S", context.TypeOfQuote!)" IconStart="@(new Icons.Regular.Size20.ContentView())" Appearance="Appearance.Outline"></FluentAnchor>
+                </TemplateColumn>
+            </FluentDataGrid>
+            <FluentPaginator State="@NewPagination" />
+        </FluentGridItem>
+    </FluentGrid>
+
+}
+<!-- #endregion -->
+<FluentDivider Style="width: 100%;" Role="DividerRole.Presentation"></FluentDivider>
+<!-- #region Grid for Allocated Applications -->
+@if (AllocatedNotRegistereds == null || !AllocatedNotRegistereds.Any())
+{
+    <div><p>No Allocated projects to display</p></div>
+}
+else
+{
+    <FluentGrid Justify="JustifyContent.Center" Style="margin-top:20px;margin-bottom:20px;">
+        <FluentGridItem Style="border:1px solid #ddd; border-radius:5px" xs="12">
+            <FluentStack>
+                <FluentLabel Typo="Typography.PaneHeader">
+                    Allocated Quotation Requests
+                </FluentLabel>
+                <FluentSpacer />
+            </FluentStack>
+            <FluentDataGrid Items="@FilteredItems" ResizableColumns=true Pagination="@pagination">
+                <PropertyColumn Property="@(p => p.QuotationID)" Sortable="true" Style="width:200px;" Title="Quotation ID" InitialSortDirection="SortDirection.Descending" IsDefaultSortColumn="true" />
+                <PropertyColumn Property="@(p => p.ProjectName)" Sortable="true" Style="width:250px;" Tooltip="true" Title="Project Name">
+                    <ColumnOptions>
+                        <div class="search-box">
+                            <FluentSearch type="search" Autofocus=true @bind-Value=pnameFilter @oninput="HandleProjectFilter" @bind-Value:after="HandleClear" Placeholder="Project name..." />
+                        </div>
+                    </ColumnOptions>
+                </PropertyColumn>
+                <PropertyColumn Property="@(p => p.TypeOfQuote)" Sortable="true" Style="width:100px;" Title="Type" />
+                <PropertyColumn Property="@(p => p.TransmissionPlanner)" Sortable="true" Style="width:150px;" Title="Planner" />
+                <PropertyColumn Property="@(p => p.Days)" Sortable="true" Style="width:80px;" />
+                <PropertyColumn Property="@(p => p.PlannerComments)" Sortable="true" Style="width:250px;" Title="Planner Comments" />
+                <TemplateColumn Title="View" Align="Align.End" Style="text-align:center;width:90px;">
+                    <FluentAnchor Href="@CreateEncodedUrl(context.QuotationID!, "S", context.TypeOfQuote!)" IconStart="@(new Icons.Regular.Size20.ContentView())" Appearance="Appearance.Outline"></FluentAnchor>
+                </TemplateColumn>
+            </FluentDataGrid>
+            <FluentPaginator State="@pagination" />
+        </FluentGridItem>
+    </FluentGrid>
+}
+<!-- #endregion -->
+<FluentDivider Style="width: 100%;" Role="DividerRole.Presentation"></FluentDivider>
+<!-- #region Grid for Registered Applications -->
+@if (RegisteredNotIssueds == null || !RegisteredNotIssueds.Any())
+{
+    <div><p>No Registered projects to display</p></div>
+}
+else
+{
+    <FluentGrid Justify="JustifyContent.Center" Style="margin-top:20px;margin-bottom:20px;">
+        <FluentGridItem Style="border:1px solid #ddd; border-radius:5px" xs="12">
+            <FluentStack>
+                <FluentLabel Typo="Typography.PaneHeader">
+                    Registered Quotation Requests
+                </FluentLabel>
+                <FluentSpacer />
+            </FluentStack>
+            <FluentDataGrid Items="@RegisteredFilteredItems" ResizableColumns=true Pagination="@RegisteredPagination">
+                <PropertyColumn Property="@(p => p.QuotationID)" Sortable="true" Style="width:200px;" Title="Quotation ID" InitialSortDirection="SortDirection.Descending" IsDefaultSortColumn="true" />
+                <PropertyColumn Property="@(p => p.ProjectName)" Sortable="true" Style="width:250px;" Tooltip="true" Title="Project Name">
+                    <ColumnOptions>
+                        <div class="search-box">
+                            <FluentSearch type="search" Autofocus=true @bind-Value=RegisteredPnameFilter @oninput="HandleRegisteredProjectFilter" @bind-Value:after="HandleRegisteredClear" Placeholder="Project name..." />
+                        </div>
+                    </ColumnOptions>
+                </PropertyColumn>
+                <PropertyColumn Property="@(p => p.TypeOfQuote)" Sortable="true" Style="width:100px;" Title="Type" />
+                <PropertyColumn Property="@(p => p.TransmissionPlanner)" Sortable="true" Style="width:150px;" Title="Planner" />
+                <PropertyColumn Property="@(p => p.Days)" Sortable="true" Style="width:80px;" />
+                <PropertyColumn Property="@(p => p.PlannerComments)" Sortable="true" Style="width:250px;" Title="Planner Comments" />
+                <TemplateColumn Title="View" Align="Align.End" Style="text-align:center;width:90px;">
+                    <FluentAnchor Href="@CreateEncodedUrl(context.QuotationID!, "S", context.TypeOfQuote!)" IconStart="@(new Icons.Regular.Size20.ContentView())" Appearance="Appearance.Outline"></FluentAnchor>
+                </TemplateColumn>
+            </FluentDataGrid>
+            <FluentPaginator State="@RegisteredPagination" />
+        </FluentGridItem>
+    </FluentGrid>
+}
+<!-- #endregion -->
+<FluentDivider Style="width: 100%;" Role="DividerRole.Presentation"></FluentDivider>
+<!-- #region Grid for Issued Applications -->
+@if (IssuedQuotations == null || !IssuedQuotations.Any())
+{
+    <div><p>No Issued projects to display</p></div>
+}
+else
+{
+    <FluentGrid Justify="JustifyContent.Center" Style="margin-top:20px;margin-bottom:20px;">
+        <FluentGridItem Style="border:1px solid #ddd; border-radius:5px" xs="12">
+            <FluentStack>
+                <FluentLabel Typo="Typography.PaneHeader">
+                    Issued Quotation Requests
+                </FluentLabel>
+                <FluentSpacer />
+            </FluentStack>
+            <FluentDataGrid Items="@IssuedFilteredItems" ResizableColumns=true Pagination="@IssuedPagination">
+                <TemplateColumn Title="Accept ICE" Align="Align.Start" Style="text-align:center;width:150px;">
+                    <FluentButton Appearance="Appearance.Accent" IconStart="@(new Icons.Regular.Size16.Edit().WithColor(Color.Lightweight))"
+                                  @onclick="(e => AcceptAsync(context.QuotationID!, context.ProjectName!, context.TxSubstation!, context.TypeOfQuote!, context.Accepted!, context.Grid!))"></FluentButton>
+                </TemplateColumn>
+                <PropertyColumn Property="@(p => p.QuotationID)" Sortable="true" Style="width:200px;" Title="Quotation ID" InitialSortDirection="SortDirection.Descending" IsDefaultSortColumn="true" />
+                <PropertyColumn Property="@(p => p.ProjectName)" Sortable="true" Style="width:250px;" Tooltip="true" Title="Project Name">
+                    <ColumnOptions>
+                        <div class="search-box">
+                            <FluentSearch type="search" Autofocus=true @bind-Value=IssuedPnameFilter @oninput="HandleIssuedProjectFilter" @bind-Value:after="HandleIssuedClear" Placeholder="Project name..." />
+                        </div>
+                    </ColumnOptions>
+                </PropertyColumn>
+                <PropertyColumn Property="@(p => p.TypeOfQuote)" Sortable="true" Style="width:100px;" Title="Type" />
+                <PropertyColumn Property="@(p => p.TransmissionPlanner)" Sortable="true" Style="width:150px;" Title="Planner" />
+                <PropertyColumn Property="@(p => p.IssuedDate)" Format="yyyy-MM-dd" Sortable="true" Style="width:100px;" Title="Issued Date" />
+                <PropertyColumn Property="@(p => p.DaystoIssue)" Sortable="true" Style="width:80px;" Title="Days" />
+                <TemplateColumn Title="View" Align="Align.End" Style="text-align:center;width:90px;">
+                    <FluentAnchor Href="@CreateEncodedUrl(context.QuotationID!, "S", context.TypeOfQuote!)" IconStart="@(new Icons.Regular.Size20.ContentView())" Appearance="Appearance.Outline"></FluentAnchor>
+                </TemplateColumn>
+            </FluentDataGrid>
+            <FluentPaginator State="@IssuedPagination" />
+        </FluentGridItem>
+    </FluentGrid>
+}
+<!-- #endregion -->
+<FluentDivider Style="width: 100%;" Role="DividerRole.Presentation"></FluentDivider>
+<!-- #region Grid for Cancelled Applications -->
+@if (CancelledQuotations == null || !CancelledQuotations.Any())
+{
+    <div><p>No Cancelled projects to display</p></div>
+}
+else
+{
+    <FluentGrid Justify="JustifyContent.Center" Style="margin-top:20px;margin-bottom:20px;">
+        <FluentGridItem Style="border:1px solid #ddd; border-radius:5px" xs="12">
+            <FluentStack>
+                <FluentLabel Typo="Typography.PaneHeader">
+                    Cancelled Quotation Requests
+                </FluentLabel>
+                <FluentSpacer />
+            </FluentStack>
+            <FluentDataGrid Items="@CancelledFilteredItems" ResizableColumns=true Pagination="@CancelledPagination">
+                <TemplateColumn Context="context" Title="Re-Instate" Align="Align.Start" Style="text-align:center;width:110px;">
+                    <FluentButton Appearance="Appearance.Accent" IconStart="@(new Icons.Regular.Size16.Edit().WithColor(Color.Lightweight))"
+                                  @onclick="(e => ReInstateAsync(context.QuotationID!, context.ProjectName!, context.TypeOfQuote!, context.TransmissionPlanner!, context.TxSubstation!))"></FluentButton>
+                </TemplateColumn>
+                <PropertyColumn Property="@(p => p.QuotationID)" Sortable="true" Style="width:200px;" Title="Quotation ID" InitialSortDirection="SortDirection.Descending" IsDefaultSortColumn="true" />
+                <PropertyColumn Property="@(p => p.ProjectName)" Sortable="true" Style="width:250px;" Tooltip="true" Title="Project Name">
+                    <ColumnOptions>
+                        <div class="search-box">
+                            <FluentSearch type="search" Autofocus=true @bind-Value=CancelledPnameFilter @oninput="HandleCancelledProjectFilter" @bind-Value:after="HandleCancelledClear" Placeholder="Project name..." />
+                        </div>
+                    </ColumnOptions>
+                </PropertyColumn>
+                <PropertyColumn Property="@(p => p.TypeOfQuote)" Sortable="true" Style="width:100px;" Title="Type" />
+                <PropertyColumn Property="@(p => p.TransmissionPlanner)" Sortable="true" Style="width:150px;" Title="Planner" />
+                <PropertyColumn Property="@(p => p.PlannerComments)" Sortable="true" Style="width:200px;" Title="Planner Comments" />
+                <TemplateColumn Title="View" Align="Align.End" Style="text-align:center;width:90px;">
+                    <FluentAnchor Href="@CreateEncodedUrl(context.QuotationID!, "S", context.TypeOfQuote!)" IconStart="@(new Icons.Regular.Size20.ContentView())" Appearance="Appearance.Outline"></FluentAnchor>
+                </TemplateColumn>
+            </FluentDataGrid>
+            <FluentPaginator State="@CancelledPagination" />
+        </FluentGridItem>
+    </FluentGrid>
+}
+<!-- #endregion -->
+
+@code {
+    private IQueryable<NewApplications>? NewApplications;
+    private IQueryable<AllocatedNotRegistered>? AllocatedNotRegistereds;
+    private IQueryable<RegisteredNotIssued>? RegisteredNotIssueds;
+    private IQueryable<IssuedQuotations>? IssuedQuotations;
+    private IQueryable<CancelledQuotations>? CancelledQuotations;
+    private DataContext? NewApplicationsContext { get; set; }
+    private DataContext? AllocatedContext { get; set; }
+    private DataContext? RegisteredContext { get; set; }
+    private DataContext? IssuedContext { get; set; }
+    private DataContext? CancelledContext { get; set; }
+    private string? Username;
+    private ClaimsPrincipal? User { get; set; }
+    public string TxSubPlanner, TxProjPlanner;
+    public Report1QuotationNew? quotation { get; set; } = new Report1QuotationNew();
+    PaginationState pagination = new PaginationState { ItemsPerPage = 5 };
+    PaginationState NewPagination = new PaginationState { ItemsPerPage = 5 };
+    PaginationState RegisteredPagination = new PaginationState { ItemsPerPage = 5 };
+    PaginationState IssuedPagination = new PaginationState { ItemsPerPage = 5 };
+    PaginationState CancelledPagination = new PaginationState { ItemsPerPage = 5 };
+    string pnameFilter = string.Empty;
+    string NewPnameFilter = string.Empty;
+    string RegisteredPnameFilter = string.Empty;
+    string IssuedPnameFilter = string.Empty;
+    string CancelledPnameFilter = string.Empty;
+
+    IQueryable<NewApplications>? NewFilteredItems => NewApplications?.Where(na => na.ProjectName.Contains(NewPnameFilter, StringComparison.CurrentCultureIgnoreCase));
+    IQueryable<AllocatedNotRegistered>? FilteredItems => AllocatedNotRegistereds?.Where(a => a.ProjectName.Contains(pnameFilter, StringComparison.CurrentCultureIgnoreCase));
+    IQueryable<RegisteredNotIssued>? RegisteredFilteredItems => RegisteredNotIssueds?.Where(r => r.ProjectName.Contains(RegisteredPnameFilter, StringComparison.CurrentCultureIgnoreCase));
+    IQueryable<IssuedQuotations>? IssuedFilteredItems => IssuedQuotations?.Where(i => i.ProjectName.Contains(IssuedPnameFilter, StringComparison.CurrentCultureIgnoreCase));
+    IQueryable<CancelledQuotations>? CancelledFilteredItems => CancelledQuotations?.Where(c => c.ProjectName.Contains(CancelledPnameFilter, StringComparison.CurrentCultureIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        User = authState.User;
+
+        // Get the username from the ClaimsPrincipal
+        Username = User.Identity?.Name ?? "Unknown User";
+        Username = Username.Substring(Username.LastIndexOf("\\")+1);
+
+        NewApplicationsContext = DbFactory.CreateDbContext();
+        AllocatedContext = DbFactory.CreateDbContext();
+        RegisteredContext = DbFactory.CreateDbContext();
+        IssuedContext = DbFactory.CreateDbContext();
+        CancelledContext = DbFactory.CreateDbContext();
+
+        // Call Tasks to Load all lists concurrently
+        var newApplicationsTask = LoadNewApplicationsAsync(Username);
+        var allocatedNotRegisteredsTask = LoadAllocatedNotRegisteredsAsync(Username);
+        var registeredNotIssuedsTask = LoadRegisteredNotIssuedsAsync(Username);
+        var issuedsTask = LoadIssuedsAsync(Username);
+        var cancelledsTask = LoadCancelledsAsync(Username);
+
+
+        await Task.WhenAll(newApplicationsTask, allocatedNotRegisteredsTask, registeredNotIssuedsTask, issuedsTask, cancelledsTask);
+    }
+
+    #region Load All Lists
+    private async Task LoadAllocatedNotRegisteredsAsync(string username)
+    {
+        try
+        {
+            var AllocatedResult = await AllocatedContext.allocatedNotRegistereds.Where(c => c.SubmittedBy == username).ToListAsync();
+            AllocatedNotRegistereds = AllocatedResult.AsQueryable();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading Allocated Quotations: {ex.Message}");
+            // Log or handle the exception as needed
+        }
+    }
+
+    private async Task LoadNewApplicationsAsync(string username)
+    {
+        try
+        {
+            var NewResult = await NewApplicationsContext.NewApplications.Where(c => c.SubmittedBy == username).ToListAsync();
+            NewApplications = NewResult.AsQueryable();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading New Quotations: {ex.Message}");
+            // Log or handle the exception as needed
+        }
+    }
+
+    private async Task LoadRegisteredNotIssuedsAsync(string username)
+    {
+        try
+        {
+            var RegisteredResult = await RegisteredContext.registeredNotIssueds.Where(c => c.SubmittedBy == username).ToListAsync();
+            RegisteredNotIssueds = RegisteredResult.AsQueryable();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading Registered Quotations: {ex.Message}");
+            // Log or handle the exception as needed
+        }
+    }
+
+    private async Task LoadIssuedsAsync(string username)
+    {
+        try
+        {
+            var IssuedResult = await IssuedContext.IssuedQuotations.Where(c => c.SubmittedBy == username).ToListAsync();
+            IssuedQuotations = IssuedResult.AsQueryable();
+        }
+        catch (Exception ex)
+        {
+            //Console.WriteLine($"Error loading Issued Quotations: {ex.Message}");
+            // Log or handle the exception as needed
+            ShowIssuedErrorAsync(ex.Message);
+        }
+    }
+
+    private async Task LoadCancelledsAsync(string username)
+    {
+        try
+        {
+            var CancelledResult = await CancelledContext.CancelledQuotations.Where(c => c.SubmittedBy == username).ToListAsync();
+            CancelledQuotations = CancelledResult.AsQueryable();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading Cancelled Quotations: {ex.Message}");
+            // Log or handle the exception as needed
+        }
+    }
+    #endregion
+
+    #region handle filter for Allocated DataGrid
+    private void HandleProjectFilter(ChangeEventArgs args)
+    {
+        if (args.Value is string value)
+        {
+            pnameFilter = value;
+        }
+    }
+
+    private void HandleClear()
+    {
+        if (string.IsNullOrWhiteSpace(pnameFilter))
+        {
+            pnameFilter = string.Empty;
+        }
+    }
+    #endregion
+
+    #region handle filter for NewApplications DataGrid
+    private void HandleNewProjectFilter(ChangeEventArgs args)
+    {
+        if (args.Value is string value)
+        {
+            NewPnameFilter = value;
+        }
+    }
+
+    private void HandleNewClear()
+    {
+        if (string.IsNullOrWhiteSpace(NewPnameFilter))
+        {
+            NewPnameFilter = string.Empty;
+        }
+    }
+    #endregion
+
+    #region handle filter for Registered DataGrid
+    private void HandleRegisteredProjectFilter(ChangeEventArgs args)
+    {
+        if (args.Value is string value)
+        {
+            RegisteredPnameFilter = value;
+        }
+    }
+
+    private void HandleRegisteredClear()
+    {
+        if (string.IsNullOrWhiteSpace(RegisteredPnameFilter))
+        {
+            RegisteredPnameFilter = string.Empty;
+        }
+    }
+    #endregion
+    #region handle filter for Issued DataGrid
+    private void HandleIssuedProjectFilter(ChangeEventArgs args)
+    {
+        if (args.Value is string value)
+        {
+            IssuedPnameFilter = value;
+        }
+    }
+
+    private void HandleIssuedClear()
+    {
+        if (string.IsNullOrWhiteSpace(IssuedPnameFilter))
+        {
+            IssuedPnameFilter = string.Empty;
+        }
+    }
+    #endregion
+    #region handle filter for Cancelled DataGrid
+    private void HandleCancelledProjectFilter(ChangeEventArgs args)
+    {
+        if (args.Value is string value)
+        {
+            CancelledPnameFilter = value;
+        }
+    }
+
+    private void HandleCancelledClear()
+    {
+        if (string.IsNullOrWhiteSpace(CancelledPnameFilter))
+        {
+            CancelledPnameFilter = string.Empty;
+        }
+    }
+    #endregion
+
+    private async Task ShowIssuedErrorAsync(string ErrorMessage)
+    {
+        var dialog = await DialogService.ShowErrorAsync($"Error Loading Issued Quotations: {ErrorMessage}");
+        var result = await dialog.Result;
+        //canceled = result.Cancelled;
+    }
+
+    private string CreateEncodedUrl(string quotationId, string inAs, string type)
+    {
+        string encodedQuotationId = Uri.EscapeDataString(quotationId);
+        string encodedInAs = Uri.EscapeDataString(inAs);
+        string encodedType = Uri.EscapeDataString(type);
+        return $"/quotation-form/{encodedQuotationId}?inAs={encodedInAs}&type={encodedType}";
+    }
+    AcceptDialog.AcceptContent? AcceptData { get; set; }
+    //This method updates the Accepted date on the database
+    //then creates a new BQ ID, BQ Annex and add record on database, and allocates to Planner that was working on ICE
+    //then sends email to Customer, Business Support and Planner
+    private async Task AcceptAsync(string QuotationID, string ProjectName, string subStation, string TypeOfQuote, DateTime? Accepted, string Grid)
+    {
+        var parameters = new
+        {
+            QuotationID = QuotationID
+        };
+
+        TxProjPlanner = await sql.getTxProjPlanner("dbo.spGetTxProjPlanner", "DefaultConnection", parameters);
+        quotation = await getTxApplication("dbo.spGetTxApplication", "DefaultConnection", parameters);
+        string InAs = "S";
+        AcceptData = new() { Id = 1, ProjectName = ProjectName, TxPlanner = TxProjPlanner, TxSubstation = subStation, QuotationID = QuotationID, TypeOfQuote = TypeOfQuote, AcceptedDate = Accepted, InAs = InAs };
+        // Create a new instance of AcceptData
+        // to allow the user to cancel the update
+        var data = AcceptData with { Id = 0 } ?? new();
+
+        var dialog = await DialogService.ShowDialogAsync<AcceptDialog>(data, new DialogParameters()
+            {
+                Height = "600px",
+                Width = "600px",
+                Title = $"Accept project - {AcceptData.QuotationID}",
+                PreventDismissOnOverlayClick = true,
+                PreventScroll = true,
+            });
+
+        var result = await dialog.Result;
+        if (!result.Cancelled && result.Data != null)
+        {
+            AcceptData = (AcceptDialog.AcceptContent)result.Data;
+        }
+        else if (result.Cancelled == true)
+        {
+            var cancelleddialog = await DialogService.ShowErrorAsync("Project Acceptance Cancelled");
+            return;
+        }
+
+        #region If ICE Acceptance Create new BQ ID, BQ Annex, add record to the database and allocate BQ to Planner
+        if (TypeOfQuote == "ICE")
+        {
+            string QuoteID = string.Empty;
+            if (AcceptData != null)
+            {
+                QuoteID = new DateTime(AcceptData.AcceptedDate.ToDateOnly().Year, AcceptData.AcceptedDate.ToDateOnly().Month, AcceptData.AcceptedDate.ToDateOnly().Day).ToString("yyyy/MM");
+            }
+            var latestParameters = new
+            {
+                Type = "Budget",
+                QuotationID = QuoteID + "%"
+            };
+            string BQID = await sql.GetLatestQuotationID("dbo.spGetLatestID", "DefaultConnection", latestParameters);
+            var gridParameters = new
+            {
+                Grid = Grid
+            };
+            string bqAnnex = await sql.getStringValueFromStringInput("dbo.spGetBQAnnex", "DefaultConnection", gridParameters);
+            string tempNum, newID, month, newAnnexID;
+            int num, monthNum, mon;
+
+            if (BQID != null)
+            {
+                if (BQID.Length > 13)
+                {
+                    num = Convert.ToInt32(BQID.Substring(8, 3)); mon = Convert.ToInt32(BQID.Substring(5, 2));
+                }
+                else
+                {
+                    num = Convert.ToInt32(BQID.Substring(8, 2)); mon = Convert.ToInt32(BQID.Substring(5, 2));
+                }
+            }
+            else
+            {
+                num = 0;
+                mon = 0;
+            }
+
+            int annexNum = Convert.ToInt32(bqAnnex.Substring(1));
+            string annexLetter = bqAnnex.Substring(0, 1);
+
+            #region create BQ ID
+            if (mon < Convert.ToInt32(AcceptData.AcceptedDate.ToDateOnly().Month.ToString()))
+                num = 1;
+            else
+                num = num + 1;
+
+
+            if (num <= 9)
+                tempNum = "0" + num.ToString();
+            else
+                tempNum = num.ToString();
+
+            monthNum = Convert.ToInt32(AcceptData.AcceptedDate.ToDateOnly().Month.ToString());
+            if (monthNum <= 9)
+                month = "0" + monthNum.ToString();
+            else
+                month = monthNum.ToString();
+
+            newID = AcceptData.AcceptedDate.ToDateOnly().Year.ToString() + "/" + month + "/" + tempNum + "/BQ";
+            #endregion
+
+            #region create BQ Annex ID
+            annexNum = annexNum + 1;
+
+            newAnnexID = annexLetter + annexNum.ToString();
+            #endregion
+
+            #region add BQ record
+            var AddUserInfoParameters = new
+            {
+                SubmittedBy = quotation.SubmittedBy,
+                Title = quotation.Title,
+                Name = quotation.Name,
+                Surname = quotation.Surname,
+                UniqueNo = quotation.UniqueNo,
+                Designation = quotation.Designation,
+                Telephone = quotation.Telephone,
+                Email = quotation.Email,
+                CompanyDiv = quotation.CompanyDiv,
+                Cellphone = quotation.Cellphone,
+                PhysicalAddress = quotation.PhysicalAddress,
+                PostalAddress = quotation.PostalAddress,
+                PhysicalCode = quotation.PhysicalCode,
+                PostalCode = quotation.PostalCode,
+                Fax = quotation.Fax,
+                TypeOfQuote = "Budget",
+                ICERef = QuotationID,
+                BQAnnexNumber = newAnnexID,
+                CustomerApplicationDate = AcceptData.AcceptedDate,
+                QuotationID = newID
+            };
+            await sql.SaveData("dbo.spAddBQRecord", "DefaultConnection", AddUserInfoParameters);
+            //quotations.AddUserInfo(dtForm.Rows[0]["SubmittedBy"].ToString(), dtForm.Rows[0]["Name"].ToString(), dtForm.Rows[0]["Surname"].ToString(), dtForm.Rows[0]["UniqueNo"].ToString(), dtForm.Rows[0]["Designation"].ToString(), dtForm.Rows[0]["Telephone"].ToString(), dtForm.Rows[0]["email"].ToString(), dtForm.Rows[0]["CompanyDiv"].ToString(), dtForm.Rows[0]["Cellphone"].ToString(), dtForm.Rows[0]["PhysicalAddress"].ToString(), dtForm.Rows[0]["PostalAddress"].ToString(), dtForm.Rows[0]["PhysicalCode"].ToString(), dtForm.Rows[0]["PostalCode"].ToString(), dtForm.Rows[0]["Fax"].ToString(), "Budget", newID);
+
+            var AddCustomerApplicationParameters = new
+            {
+                PhysicalConnYN = quotation.PhysicalConnYN,
+                ServiceReq = quotation.ServiceReq,
+                TypeOfSupply = quotation.TypeOfSupply,
+                OperatingUnit = quotation.OperatingUnit,
+                TxCustomerName = quotation.TxCustomerName,
+                CustomerApplicationDate = AcceptData.AcceptedDate,
+                WhichSupply = quotation.WhichSupply,
+                TypeOfBuild = quotation.TypeOfBuild,
+                OtherTypeOfSupply = quotation.OtherTypeOfSupply,
+                ProjectName = quotation.ProjectName,
+                QuotationID = newID
+            };
+            await sql.SaveData("dbo.spAddCustomerApplicationInfo", "DefaultConnection", AddCustomerApplicationParameters);
+            //quotations.AddCustomerApplicationInfo(dtForm.Rows[0]["PhysicalConnYN"].ToString(), dtForm.Rows[0]["ServiceReq"].ToString(), dtForm.Rows[0]["TypeOfSupply"].ToString(), dtForm.Rows[0]["OperatingUnit"].ToString(), dtForm.Rows[0]["Tx Customer Name"].ToString(), DateTime.Now.ToString("yyyy-MM-dd"), dtForm.Rows[0]["WhichSupply"].ToString(), dtForm.Rows[0]["TypeOfBuild"].ToString(), dtForm.Rows[0]["OtherTypeOfSupply"].ToString(), dtForm.Rows[0]["Project Name"].ToString(), newID);
+
+            if (quotation.ServiceReq == "Load")
+            {
+                var AddLoadInfoParameters = new
+                {
+                    PointOfSupply = quotation.PointOfSupply,
+                    Longitude = quotation.Longitude,
+                    Latitude = quotation.Latitude,
+                    OtherTxConnYN = quotation.OtherTxConnYN,
+                    OtherTxConn = quotation.OtherTxConn,
+                    TxSubstation = quotation.TxSubstation,
+                    Industrial = quotation.Industrial,
+                    Mining = quotation.Mining,
+                    Commercial = quotation.Commercial,
+                    Rural = quotation.Rural,
+                    Traction = quotation.Traction,
+                    Residential = quotation.Residential,
+                    OtherPerc = quotation.OtherSector,
+                    Voltage = quotation.ConnVoltage,
+                    SizeOfLoad = quotation.MVA,
+                    SizeOfLoadMVAr = quotation.MVAr,
+                    MaxLoadLifeSpan = quotation.MaxLoadLifeSpan,
+                    ReqCommDate = quotation.ConnectionDate,
+                    ExistCoGen = quotation.ExistingCoGenYN,
+                    CoGenMVA = quotation.CoGenMVA,
+                    InterConnect = quotation.InterConnectYN,
+                    AnnLoadFact = quotation.AnnualLoadFactor,
+                    Info = quotation.OtherInfo,
+                    PowFactLoad = quotation.PowerFactor,
+                    LoadTrans = quotation.LoadTransfer,
+                    QuotationID = newID
+                };
+                await sql.SaveData("dbo.spAddLoadInfo", "DefaultConnection", AddLoadInfoParameters);
+                //quotations.AddLoadInfo(dtForm.Rows[0]["PointOfSupply"].ToString(), dtForm.Rows[0]["Longitude"].ToString(), dtForm.Rows[0]["Latitude"].ToString(), dtForm.Rows[0]["OtherTxConnYN"].ToString(), dtForm.Rows[0]["OtherTxConn"].ToString(), dtForm.Rows[0]["Tx Substation"].ToString(), General_Static_Routines.formatSqlDecimal(txtIndustrial.Text), General_Static_Routines.formatSqlDecimal(txtMining.Text), General_Static_Routines.formatSqlDecimal(txtCommercial.Text), General_Static_Routines.formatSqlDecimal(txtRural.Text), General_Static_Routines.formatSqlDecimal(txtTraction.Text), General_Static_Routines.formatSqlDecimal(txtResidential.Text), General_Static_Routines.formatSqlDecimal(txtOtherPerc.Text), txtVoltage.Text, General_Static_Routines.formatSqlDecimal(txtSizeOfLoad.Text), General_Static_Routines.formatSqlDecimal(txtSizeOfLoadMVAr.Text), txtMaxLoadLifeSpan.Text, txtReqCommDate.Text, rblExistCoGen.SelectedValue, General_Static_Routines.formatSqlDecimal(txtCoGenMVA.Text), txtInterConnect.Text, txtAnnLoadFact.Text, General_Static_Routines.formatText(txtInfo.Text), txtPowFactLoad.Text, radLoadTrans.SelectedValue, newID);
+
+                var AddPhasingOfLoadInfo = new
+                {
+                    Year1 = quotation.Year1Load,
+                    Year2 = quotation.Year2Load,
+                    Year3 = quotation.Year3Load,
+                    Year4 = quotation.Year4Load,
+                    Year5 = quotation.Year5Load,
+                    Year6 = quotation.Year6Load,
+                    Year7 = quotation.Year7Load,
+                    Year8 = quotation.Year8Load,
+                    Year9 = quotation.Year9Load,
+                    Year10 = quotation.Year10Load,
+                    Year1Ind = quotation.Year1Ind,
+                    QuotationID = newID
+                };
+                await sql.SaveData("dbo.spAddPhasingOfLoadInfo", "DefaultConnection", AddPhasingOfLoadInfo);
+                //quotations.AddPhasingOfLoadInfo(General_Static_Routines.formatSqlDecimal(txtYear1.Text), General_Static_Routines.formatSqlDecimal(txtYear2.Text), General_Static_Routines.formatSqlDecimal(txtYear3.Text), General_Static_Routines.formatSqlDecimal(txtYear4.Text), General_Static_Routines.formatSqlDecimal(txtYear5.Text), General_Static_Routines.formatSqlDecimal(txtYear6.Text), General_Static_Routines.formatSqlDecimal(txtYear7.Text), General_Static_Routines.formatSqlDecimal(txtYear8.Text), General_Static_Routines.formatSqlDecimal(txtYear9.Text), General_Static_Routines.formatSqlDecimal(txtYear10.Text), newID);
+            }
+
+            if (quotation.ServiceReq == "Generation")
+            {
+                var AddGenerationInfoParameters = new
+                {
+                    ConnPoint = quotation.ConnPoint,
+                    BidWindowYN = quotation.BidWindowYN,
+                    ThirdPartyYN = quotation.WheelingYN,
+                    ThirdParty = quotation.WheelingName,
+                    PreviousRoundsYN = quotation.PreviousRoundsYN,
+                    PrevRounds = quotation.PreviousRounds,
+                    TargConDate = quotation.ConnectionDate,
+                    Construction = quotation.ConstructionOfAssets,
+                    Longitude = quotation.Longitude,
+                    Latitude = quotation.Latitude,
+                    Reliability = quotation.ConnReliability,
+                    FMVA = quotation.MVA,
+                    Wind = quotation.Wind,
+                    CspTrough = quotation.CSPTrough,
+                    CspTower = quotation.CSPTower,
+                    PV = quotation.PV,
+                    ConcentratingPV = quotation.ConcentratingPV,
+                    Landfill = quotation.Landfill,
+                    Biomass = quotation.Biomass,
+                    Biogas = quotation.Biogas,
+                    HydroSHydro = quotation.Hydro,
+                    Coal = quotation.Coal,
+                    Gas = quotation.Gas,
+                    Other = quotation.OtherTech,
+                    SubstationG = quotation.TxSubstation,
+                    WhichProg = quotation.WhichProg,
+                    QuotationID = newID
+                };
+                await sql.SaveData("dbo.spAddGenerationInfo", "DefaultConnection", AddGenerationInfoParameters);
+                //quotations.AddGenerationInfo(rblConnPoint.SelectedValue, chkBidWindow.Checked.ToString(), rblThirdParty.SelectedValue, General_Static_Routines.formatText(txtThirdParty.Text), rblPrevRounds.SelectedValue, General_Static_Routines.formatText(txtBidWindow.Text), txtTargConDate.Text, cmbConstruction.SelectedValue, dtForm.Rows[0]["Longitude"].ToString(), dtForm.Rows[0]["Latitude"].ToString(), rblReliability.SelectedValue, General_Static_Routines.formatSqlDecimal(txtFMVA.Text), General_Static_Routines.formatSqlDecimal(txtWind.Text), General_Static_Routines.formatSqlDecimal(txtCspTrough.Text), General_Static_Routines.formatSqlDecimal(txtCspTower.Text), General_Static_Routines.formatSqlDecimal(txtPV.Text), General_Static_Routines.formatSqlDecimal(txtConcentratingPV.Text), General_Static_Routines.formatSqlDecimal(txtLandfill.Text), General_Static_Routines.formatSqlDecimal(txtBiomass.Text), General_Static_Routines.formatSqlDecimal(txtBiogas.Text), General_Static_Routines.formatSqlDecimal(txtHydroSHydro.Text), General_Static_Routines.formatSqlDecimal(txtCoal.Text), General_Static_Routines.formatSqlDecimal(txtGas.Text), General_Static_Routines.formatSqlDecimal(txtOther.Text), cmbSubstationG.SelectedValue, newID);
+
+                var AddPhasingOfLoadInfo = new
+                {
+                    Year1 = quotation.Year1Load,
+                    Year2 = quotation.Year2Load,
+                    Year3 = quotation.Year3Load,
+                    Year4 = quotation.Year4Load,
+                    Year5 = quotation.Year5Load,
+                    Year6 = quotation.Year6Load,
+                    Year7 = quotation.Year7Load,
+                    Year8 = quotation.Year8Load,
+                    Year9 = quotation.Year9Load,
+                    Year10 = quotation.Year10Load,
+                    Year1Ind = quotation.Year1Ind,
+                    QuotationID = newID
+                };
+                await sql.SaveData("dbo.spAddPhasingOfLoadInfo", "DefaultConnection", AddPhasingOfLoadInfo);
+                //quotations.AddPhasingOfLoadInfo(General_Static_Routines.formatSqlDecimal(txtYear1.Text), General_Static_Routines.formatSqlDecimal(txtYear2.Text), General_Static_Routines.formatSqlDecimal(txtYear3.Text), General_Static_Routines.formatSqlDecimal(txtYear4.Text), General_Static_Routines.formatSqlDecimal(txtYear5.Text), General_Static_Routines.formatSqlDecimal(txtYear6.Text), General_Static_Routines.formatSqlDecimal(txtYear7.Text), General_Static_Routines.formatSqlDecimal(txtYear8.Text), General_Static_Routines.formatSqlDecimal(txtYear9.Text), General_Static_Routines.formatSqlDecimal(txtYear10.Text), newID);
+            }
+
+            if (quotation.ServiceReq == "Network Service")
+            {
+                var AddNetworkServiceInfo = new
+                {
+                    TypeOfServiceReq = quotation.NetTypeService,
+                    OtherTypeOfServiceReq = quotation.NetOtherTypeService,
+                    TargetDate = quotation.ConnectionDate,
+                    DescOfAssets = quotation.DescOfAssets,
+                    Longitude = quotation.Longitude,
+                    Latitude = quotation.Latitude,
+                    QuotationID = newID
+                };
+                await sql.SaveData("dbo.spAddNetworkServiceInfo", "DefaultConnection", AddNetworkServiceInfo);
+                //quotations.AddNetworkServiceInfo(cmbTypeOfServiceReq.SelectedValue, General_Static_Routines.formatText(txtDurationOfService.Text), txtTargetDate.Text, General_Static_Routines.formatText(txtDescOfAssets.Text), dtForm.Rows[0]["Longitude"].ToString(), dtForm.Rows[0]["Latitude"].ToString(), newID);
+            }
+
+            var UpdateCustomerCommentsInfo = new
+            {
+                Comments = quotation.Comments,
+                QuotationID = newID
+            };
+            await sql.SaveData("dbo.spUpdateCustomerComments", "DefaultConnection", UpdateCustomerCommentsInfo);
+            #endregion
+
+            #region copy ICE acceptance to new BQ folder
+            string path = Path.Combine(_config.GetValue<string>("FileStorage")!, General_Static_Routines.formatText(newID!) + "\\ICEAcceptance");
+            string destinationFilePath = Path.Combine(path, Path.GetFileName(AcceptData.AccFilePath));
+            string copyICEAcceptance = General_Static_Routines.CopyFile(AcceptData.AccFilePath, path);
+            #endregion
+
+            #region send email to submitter and Business Support
+            string from, to, cc, subject, planner;
+
+            var submitterParameters = new
+            {
+                quotationID = QuotationID
+            };
+
+            // get submitter username to send email notification
+            to = await sql.getStringValueFromStringInput("dbo.spgetSubmitterUsernameFromQuotation", "DefaultConnection", submitterParameters) + "@eskom.co.za";
+
+            try
+            {
+                // send email notification to User
+                from = "gpnoreply@eskom.co.za";
+                //to = submittedBy + "@eskom.co.za";
+                //to = "simamamf@eskom.co.za";
+                cc = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za";
+                subject = "TEST EMAIL: Application for Budget Quotation Received. Reference Number - " + newID;
+                string body = "<span style='font-family:Calibri;'>Dear Customer, <br /><br />Your request has been successfully received.  The request should be allocated to a Planner within the next 2 days.<br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnections/frmCapture.aspx?Id=" + newID + "&type=Budget&new=O&InAs=S'>click here</a> to view it.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                emailService.SendEmail(to, cc, subject, body);
+
+                // send email to Business Support
+                to = "simamamf@eskom.co.za;MadibaDP@eskom.co.za;bipatsa@eskom.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za";
+                //cc = "simamamf@eskom.co.za;khumallk@eskom.co.za";
+                subject = "TEST EMAIL: Application for Budget Quotation received. Reference Number - " + newID;
+                body = "<span style='font-family:Calibri;'><b>New Request Received</b><br /><br />You have a new request to attend to.  You are required to Allocate the request within 2 days.<br /><br /><a href='" + destinationFilePath + "'>Download ICE Acceptance</a>.<br /><br /><a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnections/Quotations'>Go to Workspace</a>.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                emailService.SendEmail(to, cc, subject, body);
+            }
+            catch (Exception ex)
+            {
+                var errdialog = await DialogService.ShowErrorAsync("Error: " + ex.Message);
+                return;
+            }
+            #endregion
+        }
+        #endregion
+
+        await LoadIssuedsAsync(Username);
+        await LoadNewApplicationsAsync(Username);
+        var successdialog = await DialogService.ShowSuccessAsync("Project Acceptance Submitted Successfully");
+    }
+
+    ReInstateDialog.ReInstateContent? ReInstateData { get; set; }
+    private async Task ReInstateAsync(string QuotationID, string ProjectName, string TypeOfQuote, string TransmissionPlanner, string SubStation)
+    {
+        ReInstateData = new() { Id = 1, ProjectName = ProjectName, QuotationID = QuotationID, TxPlanner = TransmissionPlanner, TypeOfQuote = TypeOfQuote, Substation = SubStation };
+        // Create a new instance of ReInstateData
+        // to allow the user to cancel the update
+        var data = ReInstateData with { Id = 0 } ?? new();
+
+        var dialog = await DialogService.ShowDialogAsync<ReInstateDialog>(data, new DialogParameters()
+            {
+                Height = "600px",
+                Width = "600px",
+                Title = $"ReInstate Project - {ReInstateData.ProjectName}",
+                PreventDismissOnOverlayClick = true,
+                PreventScroll = true,
+            });
+
+        var result = await dialog.Result;
+        if (!result.Cancelled && result.Data != null)
+        {
+            ReInstateData = (ReInstateDialog.ReInstateContent)result.Data;
+        }
+        await LoadCancelledsAsync(Username);
+        await LoadNewApplicationsAsync(Username);
+    }
+
+    public async Task<Report1QuotationNew> getTxApplication(
+    string storedProc,
+    string connectionName,
+    object? parameters)
+    {
+        string connectionString = _config.GetConnectionString(connectionName)
+            ?? throw new Exception($"Missing connection string at {connectionName}");
+
+        using var connection = new SqlConnection(connectionString);
+
+        // Execute the stored procedure and retrieve the result set
+        var applicationRecord = await connection.QuerySingleOrDefaultAsync<Report1QuotationNew>(
+            storedProc,
+            parameters,
+            commandType: System.Data.CommandType.StoredProcedure);
+
+        return applicationRecord;
+    }
+}

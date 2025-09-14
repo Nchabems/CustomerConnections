@@ -1,0 +1,417 @@
+﻿@using System.ComponentModel.DataAnnotations
+@using System.Diagnostics
+@implements IDialogContentComponent<RegisterDialog.RegisterContent>
+@inject ISqlDataAccess sql
+@inject IDbContextFactory<DataContext> DbFactory
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IDialogService DialogService
+@inject EmailService emailService
+@inject IConfiguration config
+@rendermode InteractiveServer
+
+<!-- Header -->
+<FluentDialogHeader ShowDismiss="true">
+    <FluentStack VerticalAlignment="VerticalAlignment.Center">
+        <FluentIcon Value="@(new Icons.Regular.Size24.WindowApps())" />
+        <FluentLabel Typo="Typography.Subject">
+            @Dialog.Instance.Parameters.Title
+        </FluentLabel>
+    </FluentStack>
+</FluentDialogHeader>
+
+<!-- Body -->
+<FluentDialogBody>
+    <EditForm EditContext="@_editContext" FormName="register_form">
+        <DataAnnotationsValidator />
+        <FluentStack Id="pnlRegister" Orientation="Orientation.Vertical" HorizontalAlignment="@Horizontal" VerticalAlignment="@Vertical" VerticalGap="20">
+            <FluentLabel Style="margin-bottom: 16px;">
+                <h4>Fill in all required details</h4>
+            </FluentLabel>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%;">
+                <div>
+                    <FluentTextField Name="quotation_id"
+                                     @bind-Value="@Content.QuotationID"
+                                     Label="Quotation ID"
+                                     Disabled="true"
+                                     Style="width:250px;" />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="project_name"
+                                     @bind-Value="@Content.ProjectName"
+                                     Label="Project Name"
+                                     Style="width:350px;" Required />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentTextField Name="tx_cust_name"
+                                     @bind-Value="@Content.TxCustomerName"
+                                     Label="Customer Name"
+                                     Style="width:300px;" Required />
+                </div>
+                <FluentSpacer/>
+                <div>
+                    <FluentCombobox Height="200px" Label="Grid" Position="SelectPosition.Above" Required Items="@Grids" Value="@Content.Grid" SelectedOption="@Content.Grid" ValueChanged="@OnGridValueChanged" Style="width:100%;">
+                        <FluentOption Value="">Choose a Grid ...</FluentOption>
+                    </FluentCombobox>
+                    <div>
+                        @if (string.IsNullOrWhiteSpace(errors) == false)
+                        {
+                            <FluentMessageBar Title="Error:" Intent="@MessageIntent.Error">
+                                @errors
+                            </FluentMessageBar>
+                        }
+                    </div>
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentTextField Name="tx_cust_division"
+                                     @bind-Value="@Content.CustomerDivision"
+                                     Label="Customer Division"
+                                     Style="width:300px;" Required />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentCombobox Height="200px" Label="Chief Engineer" Position="SelectPosition.Above" Required Items="@Chiefs" Value="@Content.ChiefEngineer" SelectedOption="@Content.ChiefEngineer" ValueChanged="@OnChiefValueChanged" Style="width:100%;">
+                        <FluentOption Value="">Choose a Chief Engineer ...</FluentOption>
+                    </FluentCombobox>
+                    <div>
+                        @if (string.IsNullOrWhiteSpace(errors) == false)
+                        {
+                            <FluentMessageBar Title="Error:" Intent="@MessageIntent.Error">
+                                @errors
+                            </FluentMessageBar>
+                        }
+                    </div>
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentDatePicker Name="txtRegisterDate" @bind-Value="@Content.RegisterDate" Label="Registered Date" Disabled="true" Style="width:300px;" Required />
+                </div>
+                <FluentSpacer />
+                <div>
+                    <FluentTextField Name="report_number"
+                                     @bind-Value="@Content.ReportNumber"
+                                     Label="Report Number"
+                                     Style="width:300px;" Required />
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <FluentCombobox Height="200px" Label="Cost Category" Position="SelectPosition.Above" Required Value="@Content.CostCategory" SelectedOption="@Content.CostCategory" ValueChanged="@OnCostValueChanged" Style="width:100%;">
+                        <FluentOption Value="">Choose a Cost Category ...</FluentOption>
+                        <FluentOption Value="1">Less then 35 million</FluentOption>
+                        <FluentOption Value="3">More than 35 million</FluentOption>
+                    </FluentCombobox>
+                </div>
+                <FluentSpacer />
+                <div>
+                </div>
+            </FluentStack>
+            <FluentStack Orientation="Orientation.Horizontal" Style="display: flex; width=100%">
+                <div>
+                    <div style="color: var(--error);">
+                        <FluentValidationSummary />
+                    </div>
+                </div>
+                <div>
+                    @if (string.IsNullOrWhiteSpace(registerWarning) == false)
+                    {
+                        <FluentMessageBar Title="Warning:" Intent="@MessageIntent.Warning">
+                            @registerWarning
+                        </FluentMessageBar>
+                    }
+                </div>
+            </FluentStack>        
+        </FluentStack>
+    </EditForm>
+</FluentDialogBody>
+
+<!-- Footer -->
+<FluentDialogFooter>
+    <FluentButton Appearance="Appearance.Accent"
+                  Disabled="@(!_editContext.Validate() || DisableSave)"
+                  OnClick="@SaveAsync">
+        Save
+    </FluentButton>
+    <FluentButton Appearance="Appearance.Neutral"
+                  Disabled="@(!DisableSave)"
+                  OnClick="@CancelAsync">
+        Cancel
+    </FluentButton>
+</FluentDialogFooter>
+
+@code
+{
+    private EditContext _editContext = default!;
+    private IQueryable<string>? Planners;
+    private List<string>? planners;
+    private List<string> PlannerNames { get; set; } = new List<string>();
+    private List<string> Grids { get; set; } = new List<string>();
+    private List<string> Chiefs { get; set; } = new List<string>();
+    private Boolean disableSaveButton = false;
+    private string errors = "";
+    private string registerWarning = "";
+    private List<DateTime>? holidays;
+    public string to = "";
+    int? progressPercent;
+    string? progressTitle;
+
+    HorizontalAlignment Horizontal;
+    VerticalAlignment Vertical;
+
+    [CascadingParameter]
+    public FluentDialog Dialog { get; set; } = default!;
+
+    [Parameter]
+    public RegisterDialog.RegisterContent Content { get; set; } = default!;
+
+    private async Task LoadPlanners()
+    {
+        PlannerNames = await sql.GetPlanners(
+                "dbo.spGetPlanners",
+                "DefaultConnection",
+                null);
+    }
+
+    private async Task LoadGrids()
+    {
+        Grids = await sql.GetGrids(
+                "dbo.spGetGrids",
+                "DefaultConnection",
+                null);
+    }
+
+    private async Task LoadChiefs()
+    {
+        Chiefs = await sql.GetChiefs(
+                "dbo.spGetChiefs",
+                "DefaultConnection",
+                null);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _editContext = new EditContext(Content);
+        await LoadPlanners();
+        await LoadGrids();
+        await LoadChiefs();
+    }
+
+    // Event handler for GridValueChanged event
+    private void OnGridValueChanged(string newValue)
+    {
+        // Update Content.Grid property with the newly selected value
+        Content.Grid = newValue;
+    }
+
+    // Event handler for ChiefValueChanged event
+    private void OnChiefValueChanged(string newValue)
+    {
+        // Update Content.ChiefEngineer property with the newly selected value
+        Content.ChiefEngineer = newValue;
+    }
+
+    // Event handler for CostValueChanged event
+    private void OnCostValueChanged(string newValue)
+    {
+        // Update Content.CostCategory property with the newly selected value
+        Content.CostCategory = newValue;
+    }
+
+    private bool DisableSave { get; set; } = false;
+    private async Task SaveAsync()
+    {
+        registerWarning = "Please wait while the Milestone Sheet is Generated...";
+        DisableSave = true;
+        string cc, subject;
+
+        var parameters = new
+        {
+            PlannerName = Content.TxPlanner
+        };
+
+        to = await sql.getStringValueFromStringInput("dbo.spGetPlannerUsername", "DefaultConnection", parameters);
+
+        holidays = await sql.GetHolidays("dbo.spGetHolidays", "DefaultConnection", null);
+        int GivenDays = 0;
+        int daysLeft = 0;
+        DateOnly startDate, endDate;
+
+        startDate = Content.RegisterDate.ToDateOnly();
+
+        if (Content.TypeOfQuote == "ICE" && Content.CostCategory == "1")
+        {
+            GivenDays = 40;
+        }
+        else if (Content.TypeOfQuote == "ICE" && Content.CostCategory == "3")
+        {
+            GivenDays = 40;
+        }
+
+        if (Content.TypeOfQuote == "Budget")
+        {
+            GivenDays = 80;
+        }
+
+        endDate = startDate.AddDays(GivenDays);
+
+        daysLeft = General_Static_Routines.DaysLeft(startDate, endDate, true, holidays);
+        while (daysLeft <= GivenDays)
+        {
+            endDate = endDate.AddDays(1);
+            daysLeft = General_Static_Routines.DaysLeft(startDate, endDate, true, holidays);
+        }
+
+        try
+        {
+            var RegisterParameters = new
+            {
+                ProjectName = Content.ProjectName,
+                Grid = Content.Grid,
+                CustomerName = Content.TxCustomerName,
+                CustomerDivision = Content.CustomerDivision,
+                ChiefEngineer = Content.ChiefEngineer,
+                RegistrationDate = Content.RegisterDate,
+                ExpectedIssueDate = endDate.ToDateTime(),
+                ReportNumber = Content.ReportNumber,
+                CostCast = Content.CostCategory,
+                QuotationID = Content.QuotationID
+            };
+
+            await sql.SaveData("dbo.spRegisterProject", "DefaultConnection", RegisterParameters);
+
+            #region create milestone sheet, save on the server, then send email with download link
+            //if (Directory.Exists("C:\\inetpub\\wwwroot\\CustomerConnectionsQA\\CustomerQuotations\\" + DateTime.Now.Year.ToString() + "\\" + cmbGrid.SelectedValue + "\\" + General_Static_Routines.formatText(lblQuotationID.Text) + "\\Milestone\\") == false)
+            //    Directory.CreateDirectory("C:\\inetpub\\wwwroot\\CustomerConnectionsQA\\CustomerQuotations\\" + DateTime.Now.Year.ToString() + "\\" + cmbGrid.SelectedValue + "\\" + General_Static_Routines.formatText(lblQuotationID.Text) + "\\Milestone\\");
+            if (Directory.Exists(Path.Combine(config.GetValue<string>("FileStorage")!, General_Static_Routines.formatText(Content.QuotationID) + "\\Milestone\\")) == false)
+                Directory.CreateDirectory(Path.Combine(config.GetValue<string>("FileStorage")!, General_Static_Routines.formatText(Content.QuotationID) + "\\Milestone\\"));
+
+            errors = RunProjMilestone(Content.QuotationID, DateTime.Now.Year.ToString(), Content.Grid);
+            string QuoteType = Content.TypeOfQuote;
+
+            if (QuoteType == "ICE")
+                QuoteType = "Indicative Cost Estimate";
+            if (QuoteType == "Budget")
+                QuoteType = "Budget Quotation";
+
+            if (errors == "")
+            {
+                // send email notification with download link to Planner
+                to = to + "@ntcsa.co.za";
+                //to = "simamamf@eskom.co.za";
+                cc = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za";
+                subject = "TEST EMAIL: " + QuoteType + " Registration: " + Content.ProjectName + " - " + Content.QuotationID;
+                //string body = "<span style='font-family:Calibri;'>Dear " + Content.TxPlanner + ", <br /><br />Your project has been registered as follows:<br /><br />-Project Name: " + Content.ProjectName + "<br />-Tx Customer Name: " + Content.TxCustomerName + "<br />-Planner: " + Content.TxPlanner + "<br />-Chief Engineer: " + Content.ChiefEngineer + "<br />- Grid: " + Content.Grid + "<br /> -Type: " + Content.TypeOfQuote.ToUpper() + "<br />-Category: " + Content.CostCategory + "<br />-Report Number: " + Content.ReportNumber + "<br />-Registration Date: " + Content.RegisterDate + "<br /><br /> You are required to Issue the request to the customer by <b>" + endDate.ToShortDateString() + "</b>.<br /><br />Download the <b>Project Milestone Sheet</b> <a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnections/CustomerQuotations/" + DateTime.Now.Year.ToString() + "/" + Content.Grid + "/" + General_Static_Routines.formatText(Content.QuotationID) + "/Milestone/Project Milestone-" + Content.ProjectName + ".docx'>here</a>.<br /><br /><a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnections/Planner'>Go to your workspace</a>.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                string body = "<span style='font-family:Calibri;'>Dear " + Content.TxPlanner + ", <br /><br />Your project has been registered as follows:<br /><br />-Project Name: " + Content.ProjectName + "<br />-Tx Customer Name: " + Content.TxCustomerName + "<br />-Planner: " + Content.TxPlanner + "<br />-Chief Engineer: " + Content.ChiefEngineer + "<br />- Grid: " + Content.Grid + "<br /> -Type: " + Content.TypeOfQuote.ToUpper() + "<br />-Category: " + Content.CostCategory + "<br />-Report Number: " + Content.ReportNumber + "<br />-Registration Date: " + Content.RegisterDate + "<br /><br /> You are required to Issue the request to the customer by <b>" + endDate.ToShortDateString() + "</b>.<br /><br />Download the <b>Project Milestone Sheet</b> <a href='http://mp2vmsd212.elec.eskom.co.za:8090/CustomerQuotations/" + General_Static_Routines.formatText(Content.QuotationID) + "/Milestone/Project Milestone-" + Content.ProjectName + ".docx'>here</a>.<br /><br /><a href='http://mp2vmsd212.elec.eskom.co.za:8090/Planners'>Go to your workspace</a>.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                emailService.SendEmail(to, cc, subject, body);
+
+                // send email notification to Submitter
+                var submitterParameters = new
+                {
+                    quotationID = Content.QuotationID
+                };
+
+                // send email notification to Submitter
+                to = await sql.getStringValueFromStringInput("dbo.spgetSubmitterUsernameFromQuotation", "DefaultConnection", submitterParameters) + "@eskom.co.za";
+                //to = "simamamf@eskom.co.za";
+                cc = "simamamf@ntcsa.co.za;MadibaDP@ntcsa.co.za;bipatsa@ntcsa.co.za;MaqabuL@ntcsa.co.za;makhuvt@ntcsa.co.za";
+                subject = "TEST EMAIL: Application for " + QuoteType + " has been Registered by Planner. Reference Number - " + Content.QuotationID;
+                //string body = "<span style='font-family:Calibri;'><b>Application Registered by Planner</b><br /><br />Your request has been registered by " + planner + ". The expected issue date is <b>" + endDate.ToShortDateString() + "</b><br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za/CustomerConnectionsQA/frmCapture.aspx?Id=" + lblQuotationID.Text + "&type=" + lblType.Text.ToUpper() + "&new=O&InAs=S'>click here</a> to view it.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font-size: xx-small; color: red;'><i>This is an unattended email, do not reply to it</i></span></span>";
+                body = "<span style='font-family:Calibri;'><b>Application Registered by Planner</b><br /><br />Your request has been registered by " + Content.TxPlanner + ". The expected issue date is <b>" + endDate.ToShortDateString() + "</b><br /><br />Please <a href='http://mp2vmsd212.elec.eskom.co.za:8090/quotation-form/" + Content.QuotationID + "?inAs=P&type=" + Content.TypeOfQuote.ToUpper() + "'>click here</a> to view it.<br /><br /><b>GP&D Business Support</b><br /><br /><span style='font - size: xx - small; color: red; '><i>This is an unattended email, do not reply to it</i></span></span>";
+                emailService.SendEmail(to, cc, subject, body);
+
+                registerWarning = "";
+
+                var successdialog = await DialogService.ShowSuccessAsync("Project Registered Successfully");
+
+                await Dialog.CloseAsync(Content);
+            }
+            else
+            {
+                var errdialog = await DialogService.ShowErrorAsync("Error: " + errors);
+                return;
+            }
+
+            #endregion
+        }
+        catch (Exception ee)
+        {
+            var errdialog = await DialogService.ShowErrorAsync("Error: " + ee.Message);
+            return;
+        }
+        finally
+        {
+            DisableSave = false; // Ensure the flag is reset in case of error
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        await Dialog.CancelAsync();
+    }
+
+    public record RegisterContent
+    {
+        public int Id { get; set; } = 0;
+
+        [Required]
+        public string ProjectName { get; set; } = string.Empty;
+
+        public string TxPlanner { get; set; } = string.Empty;
+
+        public string QuotationID { get; set; } = string.Empty;
+
+        public string ReportNumber { get; set; } = string.Empty;
+
+        [Required]
+        public string TxCustomerName { get; set; } = string.Empty;
+
+        [Required]
+        public string CustomerDivision { get; set; } = string.Empty;
+
+        [Required]
+        public string Grid { get; set; } = string.Empty;
+
+        public string TypeOfQuote { get; set; } = string.Empty;
+
+        [Required]
+        public string ChiefEngineer { get; set; } = string.Empty;
+
+        [Required]
+        public string CostCategory { get; set; } = string.Empty;
+
+        [Required]
+        public DateTime? RegisterDate { get; set; } = DateTime.Now;
+    }
+
+    public static string RunProjMilestone(string quotationID, string year, string grid)
+    {
+        var psi = new ProcessStartInfo();
+
+        psi.UseShellExecute = false;
+        psi.CreateNoWindow = true;
+        psi.RedirectStandardOutput = true;
+        psi.RedirectStandardError = true;
+
+        //psi.FileName = @"C:\Users\SimamaMF\AppData\Local\anaconda3\envs\myenv\python.exe";
+        psi.FileName = @"C:\Program Files (x86)\Microsoft Visual Studio\Shared\Python37_64\python.exe";
+
+        //string script = @"C:\inetpub\wwwroot\CustomerConnectionsQA\App_Code\proj_milestone.py";
+        string script = @"C:\inetpub\wwwroot\test.customerconnections\wwwroot\scripts\proj_milestone.py";
+
+        psi.Arguments = $"\"{script}\" \"{quotationID}\" \"{year}\" \"{grid}\" ";
+
+        string errors = "";
+
+        using (var process = Process.Start(psi))
+        {
+            errors = process.StandardError.ReadToEnd();
+        }
+
+        return errors;
+    }
+}
